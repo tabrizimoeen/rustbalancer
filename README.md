@@ -134,6 +134,31 @@ curl --cacert config/local-tls/cert.pem \
 
 The endpoint returns `200` with `ok` after authentication and `401` without a valid token. It checks the proxy process only. Admin configuration requires TLS on non-loopback addresses. Keep the token outside TOML and the private key outside Git.
 
+## Run the management dashboard
+
+Start the sample HTTP upstream on port 9082, then run the following from the repository root:
+
+```sh
+export RUSTBALANCER_ADMIN_TOKEN="$(openssl rand -hex 32)"
+printf '%s\n' "$RUSTBALANCER_ADMIN_TOKEN"
+cargo run --locked --release -- --config config/admin-example.toml run-http
+```
+
+Open [the local dashboard](http://127.0.0.1:9090/_rustbalancer/) using username `admin` and the token printed in your terminal as the password. Keep that token local. Send data requests to port 9080. The dashboard refreshes its counters every three seconds. The independent management listener only binds to a loopback address. An `[admin]` table without `listen` keeps the legacy Bearer-only health endpoint on the HTTP listener.
+
+To test route reload, edit `[[routes]]` in the configuration file used by the running process, save it, then click **بازخوانی مسیرها**. The generation number increases after successful validation. Invalid files leave the previous routes active. Write configuration changes atomically when editing through automation. Listener addresses, certificates, admission limits and other startup settings require a restart.
+
+| Management route | Operation |
+| --- | --- |
+| `GET /_rustbalancer/` | Local dashboard. |
+| `GET /_rustbalancer/health` | Process health with Bearer authentication. |
+| `GET /_rustbalancer/api/status` | Current generation, route count, uptime and HTTP metrics. |
+| `GET /_rustbalancer/api/routes` | Current host, path and upstream configuration. |
+| `POST /_rustbalancer/api/reload` | Reload the startup file, requiring `X-RustBalancer-Reload: 1`. |
+| `GET /_rustbalancer/metrics` | Prometheus text exposition with Bearer authentication. |
+
+For Prometheus, set the target to the local management address and `metrics_path: /_rustbalancer/metrics`. Configure `authorization.credentials_file` with a secret file containing the management token. These metrics describe the HTTP proxy process. Management traffic is excluded and TCP-mode counters remain in the separate TCP process.
+
 ## Verify
 
 ```sh

@@ -11,6 +11,8 @@
 
 - Phase 5 · Added Rustls HTTPS termination with ALPN, handshake admission and timeout, a global HTTP token bucket, and an opt-in bearer-protected administration health endpoint.
 
+- Phase 6 · Added an isolated local Axum management listener, authenticated Persian dashboard and management API, Prometheus-format HTTP metrics, and atomic HTTP route reload with ArcSwap.
+
 ## Architecture decisions
 
 - The first backend slot is assigned in accept order. Failover tries each remaining backend at most once, before forwarding traffic.
@@ -22,14 +24,14 @@
 
 Linux x86_64, Rust and Cargo 1.100.1.
 
-| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 |
-| --- | --- | --- | --- | --- | --- |
-| `cargo fmt --all` | Passed | Passed | Passed | Passed | Passed |
-| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed | Passed |
-| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed | Passed |
-| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed | Passed |
-| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test |
-| `cargo build --workspace --release` | Passed | Passed | Passed | Passed | Passed |
+| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Phase 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cargo fmt --all` | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test | 42 passed, including 8 TCP, 11 HTTP and 2 management integration tests |
+| `cargo build --workspace --release` | Passed | Passed | Passed | Passed | Passed | Passed |
 
 The TCP integration suite verifies three-backend rotation and 128 KiB transfers, both directions of half-close, dial failover, admission backpressure, the session deadline, successful drain, forced cancellation, and counter release.
 
@@ -43,10 +45,12 @@ Phase 4 passed all six workspace gates and the Windows MSVC cross-check. The HTT
 
 Phase 5 passed all six Linux workspace gates. The TLS integration client verified the test certificate and negotiated HTTP/1.1 and HTTP/2 over TLS. The release smoke test forwarded a request over trusted HTTPS and verified management responses of 401 without credentials and 200 with the configured token. The Windows MSVC cross-check was attempted and stopped while building ring because the Linux runner lacks the MSVC librarian `lib.exe`. Native Windows remains unverified for this phase.
 
+Phase 6 passed all six Linux workspace gates and `node --check dashboard/dashboard.js`. A release smoke test verified the dashboard's authentication challenge and asset delivery on the local management listener, HTTP forwarding on the data listener, Prometheus exposition, switching to a second live backend through reload, and preservation of the first backend after an invalid configuration. The Windows MSVC check remains blocked in the Linux runner by the missing MSVC librarian `lib.exe`.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
-- Rate limiting is global per HTTP proxy process. The management endpoint reports process health. The management API, dashboard, and Prometheus export remain pending.
+- Rate limiting is global per HTTP proxy process. The local dashboard and Prometheus metrics describe the HTTP listener. Atomic reload applies to HTTP routes. Listener configuration, credentials and TLS material require a restart.
 - HTTP routes select one upstream each. TCP mode provides upstream pools, balancing and health checks.
 
 - One Layer 4 listener and one backend pool. Each upstream requires a numeric IP address and new TCP connection.
@@ -59,5 +63,4 @@ Phase 5 passed all six Linux workspace gates. The TLS integration client verifie
 
 | Phase | Scope |
 | --- | --- |
-| 6 · Management | Axum REST API, ArcSwap reload, Prometheus metrics, and web dashboard |
 | 7 · Production readiness | Docker and Compose, stress tests, Criterion benchmarks, reproducible HAProxy and NGINX comparisons, deployment guide |

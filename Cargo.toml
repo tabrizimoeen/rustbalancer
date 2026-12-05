@@ -9,6 +9,8 @@ members = [
     "crates/lb-routing",
     "crates/lb-proxy",
     "crates/lb-security",
+    "crates/lb-admin",
+    "crates/lb-metrics",
 ]
 resolver = "3"
 
@@ -26,6 +28,12 @@ lb-transport = { path = "crates/lb-transport" }
 lb-routing = { path = "crates/lb-routing" }
 lb-proxy = { path = "crates/lb-proxy" }
 lb-security = { path = "crates/lb-security" }
+lb-admin = { path = "crates/lb-admin" }
+lb-metrics = { path = "crates/lb-metrics" }
+arc-swap = "1"
+axum = { version = "0.8", default-features = false, features = ["json"] }
+base64 = "0.22"
+tower = { version = "0.5", features = ["util"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 rustls-pemfile = "2"
 ring = "0.17"

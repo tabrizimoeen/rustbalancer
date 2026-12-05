@@ -27,7 +27,7 @@ pub struct HttpConfig {
     pub admin: Option<AdminConfig>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct TlsConfig {
     pub certificate_file: PathBuf,
     pub private_key_file: PathBuf,
@@ -35,16 +35,17 @@ pub struct TlsConfig {
     pub max_handshakes: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RateLimitConfig {
     pub requests_per_second: u32,
     pub burst: u32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct AdminConfig {
     pub token_env: String,
+    pub listen: Option<SocketAddr>,
 }
 
 #[derive(Debug, Error)]
@@ -65,6 +66,10 @@ pub enum HttpConfigError {
     TokenEnv,
     #[error("admin requires TLS when HTTP listens on a non-loopback address")]
     AdminPlaintext,
+    #[error("the separate management listener must bind a loopback address")]
+    AdminNonLoopback,
+    #[error("management and HTTP listeners must use different addresses")]
+    AdminAddress,
     #[error("invalid HTTP TOML: {0}")]
     Parse(#[from] toml::de::Error),
 }
@@ -154,6 +159,21 @@ enum RawProtocol {
 }
 
 impl HttpConfig {
+    pub fn same_runtime_settings(&self, other: &Self) -> bool {
+        self.listen == other.listen
+            && self.max_connections == other.max_connections
+            && self.max_in_flight == other.max_in_flight
+            && self.connect_timeout == other.connect_timeout
+            && self.request_timeout == other.request_timeout
+            && self.header_timeout == other.header_timeout
+            && self.idle_timeout == other.idle_timeout
+            && self.drain_timeout == other.drain_timeout
+            && self.tunnel_timeout == other.tunnel_timeout
+            && self.tls == other.tls
+            && self.rate_limit == other.rate_limit
+            && self.admin == other.admin
+    }
+
     pub fn load(path: &Path) -> Result<Self, HttpConfigError> {
         let bytes = read_config(path)?;
         let text = std::str::from_utf8(&bytes).map_err(ConfigError::from)?;
@@ -231,7 +251,18 @@ impl HttpConfig {
             {
                 return Err(HttpConfigError::TokenEnv);
             }
-            if tls.is_none() && !http.listen.ip().to_canonical().is_loopback() {
+            if let Some(listen) = admin.listen {
+                if !listen.ip().to_canonical().is_loopback() {
+                    return Err(HttpConfigError::AdminNonLoopback);
+                }
+                if listen.port() != 0
+                    && listen.port() == http.listen.port()
+                    && (listen.ip().to_canonical() == http.listen.ip().to_canonical()
+                        || http.listen.ip().is_unspecified())
+                {
+                    return Err(HttpConfigError::AdminAddress);
+                }
+            } else if tls.is_none() && !http.listen.ip().to_canonical().is_loopback() {
                 return Err(HttpConfigError::AdminPlaintext);
             }
         }
@@ -325,5 +356,28 @@ mod tests {
             "[http]\nlisten = '0.0.0.0:9080'\nmax_connections = 4\n[admin]\ntoken_env = 'ADMIN_KEY'\n[tls]\ncertificate_file = 'cert.pem'\nprivate_key_file = 'key.pem'\n{route}"
         )).unwrap();
         assert_eq!(config.tls.unwrap().max_handshakes, 4);
+    }
+
+    #[test]
+    fn management_listener_must_use_its_own_loopback_address() {
+        let config = include_str!("../../../config/admin-example.toml");
+        assert_eq!(
+            HttpConfig::parse(config)
+                .unwrap()
+                .admin
+                .unwrap()
+                .listen
+                .unwrap()
+                .port(),
+            9090
+        );
+        assert!(matches!(
+            HttpConfig::parse(&config.replace("127.0.0.1:9090", "0.0.0.0:9090")),
+            Err(HttpConfigError::AdminNonLoopback)
+        ));
+        assert!(matches!(
+            HttpConfig::parse(&config.replace("127.0.0.1:9090", "127.0.0.1:9080")),
+            Err(HttpConfigError::AdminAddress)
+        ));
     }
 }

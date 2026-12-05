@@ -38,6 +38,8 @@ enum AppError {
     Signal(#[source] io::Error),
     #[error("cannot read bound listener address: {0}")]
     ListenerAddress(#[source] io::Error),
+    #[error("cannot resolve the HTTP configuration path: {0}")]
+    ReloadPath(#[source] io::Error),
     #[error(transparent)]
     Server(#[from] lb_transport::ServerError),
     #[error(transparent)]
@@ -91,10 +93,14 @@ async fn run(cli: Cli) -> Result<(), AppError> {
         }
         Command::RunHttp => {
             let shutdown = shutdown_signal().map_err(AppError::Signal)?;
-            let config = HttpConfig::load(&config_path)?;
+            let reload_path = std::path::absolute(config_path).map_err(AppError::ReloadPath)?;
+            let config = HttpConfig::load(&reload_path)?;
             let tls = config.tls.is_some();
-            let server = HttpServer::bind(config).await?;
+            let server = HttpServer::bind_with_reload(config, Some(reload_path)).await?;
             let address = server.local_addr().map_err(AppError::ListenerAddress)?;
+            if let Some(address) = server.admin_addr().map_err(AppError::ListenerAddress)? {
+                tracing::info!(listen = %address, "management listener ready");
+            }
             tracing::info!(listen = %address, tls, "HTTP listener ready");
             server.serve(shutdown).await?;
         }

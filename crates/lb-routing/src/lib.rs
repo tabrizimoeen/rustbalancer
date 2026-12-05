@@ -27,6 +27,14 @@ pub struct Route {
 }
 
 impl Route {
+    pub fn host(&self) -> Option<&str> {
+        self.host.as_deref()
+    }
+
+    pub fn path_prefix(&self) -> &str {
+        &self.path_prefix
+    }
+
     pub fn upstream(&self) -> &Authority {
         &self.upstream
     }
@@ -118,6 +126,10 @@ impl Router {
                         .strip_prefix(&route.path_prefix)
                         .is_some_and(|suffix| suffix.starts_with('/')))
         })
+    }
+
+    pub fn routes(&self) -> &[Route] {
+        &self.0
     }
 
     pub fn route_count(&self) -> usize {
