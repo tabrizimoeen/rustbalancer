@@ -13,6 +13,8 @@
 
 - Phase 6 · Added an isolated local Axum management listener, authenticated Persian dashboard and management API, Prometheus-format HTTP metrics, and atomic HTTP route reload with ArcSwap.
 
+- Phase 7 · Added the multi-stage Docker image and local Compose demo, a native Linux deployment guide, Criterion routing benchmarks, and a reproducible HTTP stress and comparative load harness.
+
 ## Architecture decisions
 
 - The first backend slot is assigned in accept order. Failover tries each remaining backend at most once, before forwarding traffic.
@@ -24,14 +26,14 @@
 
 Linux x86_64, Rust and Cargo 1.100.1.
 
-| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Phase 6 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `cargo fmt --all` | Passed | Passed | Passed | Passed | Passed | Passed |
-| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed | Passed | Passed |
-| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed | Passed | Passed |
-| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed | Passed | Passed |
-| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test | 44 passed, including 8 TCP, 12 HTTP and 2 management integration tests |
-| `cargo build --workspace --release` | Passed | Passed | Passed | Passed | Passed | Passed |
+| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Phase 6 | Phase 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `cargo fmt --all` | Passed | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed | Passed | Passed | Passed |
+| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test | 44 passed, including 8 TCP, 12 HTTP and 2 management integration tests | 44 passed |
+| `cargo build --workspace --release` | Passed | Passed | Passed | Passed | Passed | Passed | Passed |
 
 The TCP integration suite verifies three-backend rotation and 128 KiB transfers, both directions of half-close, dial failover, admission backpressure, the session deadline, successful drain, forced cancellation, and counter release.
 
@@ -49,6 +51,21 @@ Phase 6 passed all six Linux workspace gates and `node --check dashboard/dashboa
 
 Phase 6 HTTP pool follow-up passed all six Linux gates. A keep-alive integration test and a release smoke test each verified HTTP Round Robin across three real backends. The release management API listed all three sample endpoints, and the reload integration test verified that additional upstreams become visible after a route reload.
 
+Phase 7 passed all six Linux gates. Criterion quick-mode route lookup and upstream selection centered at 22.7 ns for 1 route, 43.7 ns for 32 routes and 275.5 ns for 256 routes. The RustBalancer-only stress run verified 100,000 HTTP responses at 128 concurrent clients, distributed 33,334, 33,333 and 33,333 requests across the three backends. Its p99 client round-trip latency was 9.295 ms in this run.
+
+The comparison ran three repetitions per target, each with 30,000 measured requests, 32 concurrent clients, 1,000 warm-up requests and 1 KiB response bodies on the same Linux host. All 360,000 measured responses passed validation. Median of the three runs:
+
+| Target | Requests/s | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| Direct backend | 56,722 | 1.011 | 1.134 |
+| RustBalancer 0.1.0 | 61,372 | 0.971 | 1.095 |
+| HAProxy 3.0.11 | 59,193 | 0.772 | 1.375 |
+| NGINX 1.26.3 | 49,977 | 0.828 | 1.429 |
+
+See the [raw comparison](benches/results/phase-7-comparison.json), [raw stress run](benches/results/phase-7-stress.json) and [workload](benches/README.md). Client and fixture overhead and shared-host scheduling affect the measurements. They are specific to this test and do not establish saturation or a production performance ranking.
+
+Docker Compose v2.39.4 validated the model. A Linux native build using the Docker build-stage file set succeeded, and a native smoke test exercised the exact Compose proxy configuration and all three labeled fixtures. The actual container build and startup could not run because the sandbox could not connect to the Docker daemon socket.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
@@ -59,10 +76,9 @@ Phase 6 HTTP pool follow-up passed all six Linux gates. A keep-alive integration
 - A backend that fails after connect closes the session. Health checks are opt-in and measure TCP connection success. They do not measure application-level readiness.
 - The timeout is a maximum session lifetime. Idle timeouts and per-backend connection caps are outside the current configuration.
 - Configuration rejects direct self-references and wildcard loopback references. Network aliases, local interface addresses reached through a wildcard bind, and NAT require separate deployment validation.
-- Throughput, latency, and relative performance remain unmeasured.
+- Production workload capacity, Windows performance, and Docker runtime performance remain unmeasured.
 
-## Pending phases
+## Deployment verification pending
 
-| Phase | Scope |
-| --- | --- |
-| 7 · Production readiness | Docker and Compose, stress tests, Criterion benchmarks, reproducible HAProxy and NGINX comparisons, deployment guide |
+- Run the image and Compose stack on a host with a Docker daemon.
+- Validate the intended configuration and workload on staging infrastructure before production deployment.

@@ -1,0 +1,37 @@
+x-backend: &backend
+  image: python:3.13-alpine
+  network_mode: "service:proxy"
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment:
+    PYTHONDONTWRITEBYTECODE: "1"
+  volumes:
+    - ./tools/http_fixture.py:/app/http_fixture.py:ro
+
+services:
+  proxy:
+    build: .
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 15s
+    ports:
+      - "127.0.0.1:${RUSTBALANCER_PORT:-9080}:9080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:9080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+  backend-1:
+    <<: *backend
+    command: ["python", "/app/http_fixture.py", "--show-label", "9081"]
+  backend-2:
+    <<: *backend
+    command: ["python", "/app/http_fixture.py", "--show-label", "9082"]
+  backend-3:
+    <<: *backend
+    command: ["python", "/app/http_fixture.py", "--show-label", "9083"]

@@ -2,6 +2,15 @@
 
 RustBalancer is a Rust Edition 2024 TCP load balancer and HTTP reverse proxy. TCP mode forwards byte streams to an ordered pool. HTTP mode selects an upstream by host and path and streams requests and responses. See [project status](PROJECT_STATUS.md) for the development roadmap and verification results.
 
+## Run the Docker Compose demo
+
+```sh
+docker compose up --build --wait
+curl -fsS http://127.0.0.1:9080/
+```
+
+The demo starts the proxy and three labeled HTTP backends. See [deployment](docs/deployment.md) for configuration and shutdown, and [benchmarks](benches/README.md) for Criterion and the comparative HTTP load tool.
+
 ## Run the example
 
 From the project root, start an upstream in each of three terminals. These are Python HTTP servers for the demo. RustBalancer forwards their TCP streams.

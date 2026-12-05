@@ -8,3 +8,5 @@
 
 # Local TLS demo certificate and private key.
 /config/local-tls/
+
+/tools/__pycache__/
