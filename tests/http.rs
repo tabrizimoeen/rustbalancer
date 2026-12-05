@@ -609,3 +609,54 @@ async fn idle_tls_handshake_expires_and_releases_its_slot() {
     let _stream = tls.connect(proxy.address, b"http/1.1").await;
     proxy.finish().await;
 }
+
+#[tokio::test]
+async fn round_robin_uses_every_upstream_even_on_one_keep_alive_connection() {
+    let mut targets = Vec::new();
+    let mut tasks = Vec::new();
+    for label in [b"one", b"two", b"tri"] {
+        let upstream = listener().await;
+        targets.push(format!("'{}'", upstream.local_addr().unwrap()));
+        let (_, task) = run_upstream(upstream, false, move |_| async move {
+            Response::new(full(label))
+        });
+        tasks.push(task);
+    }
+    let routes = format!(
+        "[[routes]]\npath_prefix = '/'\nupstreams = [{}]\n",
+        targets.join(", ")
+    );
+    let proxy = Proxy::start("", &routes).await;
+    let socket = TcpStream::connect(proxy.address).await.unwrap();
+    let (mut client, driver) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+        .await
+        .unwrap();
+    let driver = tokio::spawn(driver);
+    for expected in [b"one", b"two", b"tri", b"one", b"two", b"tri"] {
+        let request = Request::get("/")
+            .header("host", "localhost")
+            .body(full(b""))
+            .unwrap();
+        let response = timeout(WAIT, client.send_request(request))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .as_ref(),
+            expected
+        );
+    }
+    drop(client);
+    proxy.finish().await;
+    driver.abort();
+    for task in tasks {
+        task.abort();
+    }
+}

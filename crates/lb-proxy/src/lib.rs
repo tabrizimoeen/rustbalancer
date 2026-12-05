@@ -426,9 +426,10 @@ impl Proxy {
             .path_and_query()
             .cloned()
             .unwrap_or_else(|| PathAndQuery::from_static("/"));
+        let destination = route.select_upstream();
         let uri = match Uri::builder()
             .scheme("http")
-            .authority(route.upstream().clone())
+            .authority(destination.clone())
             .path_and_query(path)
             .build()
         {
@@ -471,7 +472,7 @@ impl Proxy {
         let mut response = match timeout_at(end, client.request(outbound)).await {
             Ok(Ok(response)) => response,
             Ok(Err(error)) => {
-                tracing::debug!(%error, upstream = %route.upstream(), "HTTP upstream error");
+                tracing::debug!(%error, upstream = %destination, "HTTP upstream error");
                 return message(StatusCode::BAD_GATEWAY, "upstream unavailable");
             }
             Err(_) => return message(StatusCode::GATEWAY_TIMEOUT, "upstream response timed out"),

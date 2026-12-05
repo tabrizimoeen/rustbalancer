@@ -30,7 +30,7 @@ Linux x86_64, Rust and Cargo 1.100.1.
 | `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed | Passed | Passed |
 | `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed | Passed | Passed |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed | Passed | Passed |
-| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test | 42 passed, including 8 TCP, 11 HTTP and 2 management integration tests |
+| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test | 44 passed, including 8 TCP, 12 HTTP and 2 management integration tests |
 | `cargo build --workspace --release` | Passed | Passed | Passed | Passed | Passed | Passed |
 
 The TCP integration suite verifies three-backend rotation and 128 KiB transfers, both directions of half-close, dial failover, admission backpressure, the session deadline, successful drain, forced cancellation, and counter release.
@@ -47,11 +47,13 @@ Phase 5 passed all six Linux workspace gates. The TLS integration client verifie
 
 Phase 6 passed all six Linux workspace gates and `node --check dashboard/dashboard.js`. A release smoke test verified the dashboard's authentication challenge and asset delivery on the local management listener, HTTP forwarding on the data listener, Prometheus exposition, switching to a second live backend through reload, and preservation of the first backend after an invalid configuration. The Windows MSVC check remains blocked in the Linux runner by the missing MSVC librarian `lib.exe`.
 
+Phase 6 HTTP pool follow-up passed all six Linux gates. A keep-alive integration test and a release smoke test each verified HTTP Round Robin across three real backends. The release management API listed all three sample endpoints, and the reload integration test verified that additional upstreams become visible after a route reload.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
 - Rate limiting is global per HTTP proxy process. The local dashboard and Prometheus metrics describe the HTTP listener. Atomic reload applies to HTTP routes. Listener configuration, credentials and TLS material require a restart.
-- HTTP routes select one upstream each. TCP mode provides upstream pools, balancing and health checks.
+- HTTP routes rotate per request across configured upstreams. Active health tracking and HTTP request retries remain outside the HTTP pool implementation. TCP mode provides separate balancing and checks.
 
 - One Layer 4 listener and one backend pool. Each upstream requires a numeric IP address and new TCP connection.
 - A backend that fails after connect closes the session. Health checks are opt-in and measure TCP connection success. They do not measure application-level readiness.

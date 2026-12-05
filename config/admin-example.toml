@@ -7,5 +7,5 @@ token_env = "RUSTBALANCER_ADMIN_TOKEN"
 
 [[routes]]
 path_prefix = "/"
-upstream = "127.0.0.1:9082"
+upstreams = ["127.0.0.1:9081", "127.0.0.1:9082", "127.0.0.1:9083"]
 protocol = "http1"

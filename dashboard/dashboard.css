@@ -30,3 +30,5 @@ dd { margin: .2rem 0 0; font-size: 1.9rem; font-weight: 700; font-variant-numeri
 table { width: 100%; border-collapse: collapse; text-align: start; }
 th, td { padding: .72rem 1rem; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
+
+td:nth-child(3) { white-space: pre-line; }

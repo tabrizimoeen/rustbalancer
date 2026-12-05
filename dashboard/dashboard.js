@@ -23,7 +23,8 @@ async function renderRoutes() {
     const routes = await data("api/routes");
     const rows = routes.map(route => {
         const row = document.createElement("tr");
-        for (const value of [route.host ?? "همهٔ میزبان‌ها", route.path_prefix, route.upstream, route.protocol]) {
+        const targets = route.upstreams ?? [route.upstream];
+        for (const value of [route.host ?? "همهٔ میزبان‌ها", route.path_prefix, targets.join("\n"), route.protocol]) {
             const cell = document.createElement("td");
             cell.dir = "auto";
             cell.textContent = value;

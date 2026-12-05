@@ -58,6 +58,8 @@ pub enum HttpConfigError {
     Limit(&'static str),
     #[error("an HTTP upstream points to the listener: {0}")]
     SelfProxy(SocketAddr),
+    #[error("each HTTP route must set exactly one of upstream and upstreams")]
+    UpstreamForm,
     #[error("TLS file paths cannot be empty")]
     TlsFile,
     #[error("rate_limit.requests_per_second and rate_limit.burst must each be in 1..=1000000")]
@@ -145,7 +147,8 @@ struct RawRateLimit {
 struct RawRoute {
     host: Option<String>,
     path_prefix: String,
-    upstream: SocketAddr,
+    upstream: Option<SocketAddr>,
+    upstreams: Option<Vec<SocketAddr>>,
     #[serde(default)]
     protocol: RawProtocol,
 }
@@ -268,17 +271,24 @@ impl HttpConfig {
         }
         let mut specs = Vec::with_capacity(routes.len());
         for route in routes {
-            let ip = route.upstream.ip().to_canonical();
+            let upstreams = match (route.upstream, route.upstreams) {
+                (Some(address), None) => vec![address],
+                (None, Some(addresses)) => addresses,
+                _ => return Err(HttpConfigError::UpstreamForm),
+            };
             let listener_ip = http.listen.ip().to_canonical();
-            if route.upstream.port() == http.listen.port()
-                && (ip == listener_ip || (listener_ip.is_unspecified() && ip.is_loopback()))
-            {
-                return Err(HttpConfigError::SelfProxy(route.upstream));
+            for address in &upstreams {
+                let ip = address.ip().to_canonical();
+                if address.port() == http.listen.port()
+                    && (ip == listener_ip || (listener_ip.is_unspecified() && ip.is_loopback()))
+                {
+                    return Err(HttpConfigError::SelfProxy(*address));
+                }
             }
             specs.push(RouteSpec {
                 host: route.host,
                 path_prefix: route.path_prefix,
-                upstream: route.upstream,
+                upstreams,
                 protocol: match route.protocol {
                     RawProtocol::Http1 => Protocol::Http1,
                     RawProtocol::H2c => Protocol::H2c,
@@ -312,9 +322,9 @@ mod tests {
         let config = HttpConfig::parse(include_str!("../../../config/http-example.toml")).unwrap();
         assert_eq!(config.router.route_count(), 2);
         let matched = config.router.resolve("API.local", "/api/items").unwrap();
-        assert_eq!(matched.upstream().port_u16(), Some(9081));
+        assert_eq!(matched.upstreams()[0].port_u16(), Some(9081));
         let fallback = config.router.resolve("API.local", "/apix").unwrap();
-        assert_eq!(fallback.upstream().port_u16(), Some(9082));
+        assert_eq!(fallback.upstreams()[0].port_u16(), Some(9082));
     }
 
     #[test]
@@ -379,5 +389,25 @@ mod tests {
             HttpConfig::parse(&config.replace("127.0.0.1:9090", "127.0.0.1:9080")),
             Err(HttpConfigError::AdminAddress)
         ));
+    }
+
+    #[test]
+    fn validates_http_pool_forms_and_every_upstream() {
+        let base = "[http]\nlisten = '127.0.0.1:9080'\n[[routes]]\npath_prefix = '/'\n";
+        for invalid in [
+            "",
+            "upstreams = []",
+            "upstream = '127.0.0.1:9081'\nupstreams = ['127.0.0.1:9082']",
+            "upstreams = ['127.0.0.1:9081', '127.0.0.1:9081']",
+            "upstreams = ['127.0.0.1:9081', '127.0.0.1:9080']",
+            "upstreams = ['127.0.0.1:9081', '127.0.0.1:0']",
+        ] {
+            assert!(
+                HttpConfig::parse(&format!("{base}{invalid}")).is_err(),
+                "{invalid}"
+            );
+        }
+        let config = HttpConfig::parse(include_str!("../../../config/admin-example.toml")).unwrap();
+        assert_eq!(config.router.routes()[0].upstreams().len(), 3);
     }
 }

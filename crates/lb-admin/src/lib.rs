@@ -212,6 +212,7 @@ struct RouteView<'a> {
     host: Option<&'a str>,
     path_prefix: &'a str,
     upstream: &'a str,
+    upstreams: Vec<&'a str>,
     protocol: &'static str,
 }
 
@@ -225,7 +226,12 @@ async fn routes(State(state): State<Management>) -> Response {
         .map(|route| RouteView {
             host: route.host(),
             path_prefix: route.path_prefix(),
-            upstream: route.upstream().as_str(),
+            upstream: route.upstreams()[0].as_str(),
+            upstreams: route
+                .upstreams()
+                .iter()
+                .map(http::uri::Authority::as_str)
+                .collect(),
             protocol: match route.protocol {
                 Protocol::Http1 => "http1",
                 Protocol::H2c => "h2c",

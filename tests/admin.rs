@@ -201,13 +201,19 @@ fn dashboard_is_isolated_and_reload_retains_the_last_valid_routes() {
     assert!(mismatch.contains("restart required"));
     code(&exchange(address, "GET", "/old", ""), "200");
 
-    std::fs::write(&path, initial.replace("/old", "/new")).unwrap();
+    let pool = initial.replace("/old", "/new").replace(
+        &format!("upstream = '{upstream}'"),
+        &format!("upstreams = ['{upstream}', '127.0.0.1:1']"),
+    );
+    std::fs::write(&path, pool).unwrap();
     let changed = exchange(admin, "POST", RELOAD, &action);
     code(&changed, "200");
     assert!(changed.contains("\"generation\":2"));
     code(&exchange(address, "GET", "/old", ""), "404");
     code(&exchange(address, "GET", "/new", ""), "200");
     assert!(exchange(admin, "GET", ROUTES, &bearer()).contains("\"path_prefix\":\"/new\""));
+    let routes = exchange(admin, "GET", ROUTES, &bearer());
+    assert!(routes.contains(&format!("\"upstreams\":[\"{upstream}\",\"127.0.0.1:1\"]")));
     let metrics = exchange(admin, "GET", METRICS, &bearer());
     code(&metrics, "200");
     assert!(metrics.contains("rustbalancer_http_requests_total 5"));

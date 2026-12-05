@@ -82,7 +82,7 @@ The HTTP commands default to `config/http-example.toml` and accept `--config`. T
 - Exact host routes take precedence over hostless routes. Within each group, the longest segment-boundary path prefix wins. For example, `/api` matches `/api/items` and excludes `/apix`.
 - Set `protocol = "http1"` for a cleartext HTTP/1.1 upstream, or `protocol = "h2c"` for an upstream that accepts HTTP/2 prior knowledge. The HTTP listener accepts both HTTP/1.1 and HTTP/2 prior knowledge on the same socket. It does not negotiate HTTP/2 using an HTTP/1.1 upgrade.
 - Use `h2c` with an HTTP/2 client for gRPC. The proxy streams the framed messages and preserves gRPC response trailers. HTTP/1.1 WebSocket upgrades use an `http1` route and are tunneled until close or timeout. HTTP/2 extended CONNECT is outside the current scope. See the HTTPS section to enable downstream TLS.
-- Each HTTP route currently has one upstream. TCP mode provides the multiple-backend balancing algorithms and circuit breakers.
+- Set `upstream` for one destination or `upstreams` for an ordered list on one route. HTTP uses equal-weight Round Robin per request, including keep-alive requests. It does not discover processes or retry a failed HTTP upstream. TCP mode also provides advanced balancing and health checks.
 - The upstream receives the original `Host` on HTTP/1.1 and the configured destination as HTTP/2 `:authority`. Supplied forwarding identity headers are stripped. The proxy does not retry application requests.
 
 | HTTP option | Default | Scope |
@@ -136,7 +136,15 @@ The endpoint returns `200` with `ok` after authentication and `401` without a va
 
 ## Run the management dashboard
 
-Start the sample HTTP upstream on port 9082, then run the following from the repository root:
+Start the sample HTTP upstreams in separate terminals on ports 9081, 9082, and 9083.
+
+```sh
+python3 -m http.server 9081 --bind 127.0.0.1
+python3 -m http.server 9082 --bind 127.0.0.1
+python3 -m http.server 9083 --bind 127.0.0.1
+```
+
+Then run the following from the repository root:
 
 ```sh
 export RUSTBALANCER_ADMIN_TOKEN="$(openssl rand -hex 32)"
@@ -144,7 +152,7 @@ printf '%s\n' "$RUSTBALANCER_ADMIN_TOKEN"
 cargo run --locked --release -- --config config/admin-example.toml run-http
 ```
 
-Open [the local dashboard](http://127.0.0.1:9090/_rustbalancer/) using username `admin` and the token printed in your terminal as the password. Keep that token local. Send data requests to port 9080. The dashboard refreshes its counters every three seconds. The independent management listener only binds to a loopback address. An `[admin]` table without `listen` keeps the legacy Bearer-only health endpoint on the HTTP listener.
+Open [the local dashboard](http://127.0.0.1:9090/_rustbalancer/) using username `admin` and the token printed in your terminal as the password. Keep that token local. Send data requests to port 9080. The dashboard refreshes its counters every three seconds and lists every configured target on each route. The sample sends successive requests to ports 9081, 9082, and 9083 in order, then wraps to 9081. The list reflects the loaded configuration, rather than detected running processes. The independent management listener only binds to a loopback address. An `[admin]` table without `listen` keeps the legacy Bearer-only health endpoint on the HTTP listener.
 
 To test route reload, edit `[[routes]]` in the configuration file used by the running process, save it, then click **بازخوانی مسیرها**. The generation number increases after successful validation. Invalid files leave the previous routes active. Write configuration changes atomically when editing through automation. Listener addresses, certificates, admission limits and other startup settings require a restart.
 
