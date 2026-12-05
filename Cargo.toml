@@ -6,6 +6,8 @@ members = [
     "crates/lb-balancing",
     "crates/lb-health",
     "crates/lb-transport",
+    "crates/lb-routing",
+    "crates/lb-proxy",
 ]
 resolver = "3"
 
@@ -20,6 +22,14 @@ lb-config = { path = "crates/lb-config" }
 lb-balancing = { path = "crates/lb-balancing" }
 lb-health = { path = "crates/lb-health" }
 lb-transport = { path = "crates/lb-transport" }
+lb-routing = { path = "crates/lb-routing" }
+lb-proxy = { path = "crates/lb-proxy" }
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+bytes = "1"
+hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "server-auto", "tokio", "http1", "http2"] }
 clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"

@@ -1,6 +1,6 @@
 # RustBalancer
 
-RustBalancer is a Rust Edition 2024 TCP load balancer. The current implementation forwards byte streams through one listener to an ordered backend pool. See [project status](PROJECT_STATUS.md) for the development roadmap and verification results.
+RustBalancer is a Rust Edition 2024 TCP load balancer and HTTP reverse proxy. TCP mode forwards byte streams to an ordered pool. HTTP mode selects an upstream by host and path and streams requests and responses. See [project status](PROJECT_STATUS.md) for the development roadmap and verification results.
 
 ## Run the example
 
@@ -60,6 +60,41 @@ Omit `[health]` to retain the original behavior. An empty `[health]` table enabl
 After cooldown, one active probe or client dial may test that backend. A successful connect closes the circuit. Failed or cancelled trials start another cooldown. A successful TCP handshake shows reachability to the listening socket. Application-level responses and failure attribution after connection establishment are outside these checks. If every backend is unavailable, the proxy promptly closes new client connections. Logs record circuit transitions.
 
 Provision OS file descriptors for the configured cap. Each active forwarding session uses two sockets. Leave room for listeners and runtime overhead. Keep backend addresses separate from every interface that can reach the listener, especially when using a wildcard bind or NAT.
+
+## Run the HTTP reverse proxy
+
+Start the sample fallback upstream in another terminal. Use `python3` on Linux or `py` on Windows.
+
+```sh
+python3 -m http.server 9082 --bind 127.0.0.1
+```
+
+From the workspace root, validate the example and start the listener:
+
+```sh
+cargo run --locked -- check-http
+cargo run --locked --release -- run-http
+curl http://127.0.0.1:9080/
+```
+
+The HTTP commands default to `config/http-example.toml` and accept `--config`. The sample matches `api.local` and the `/api` path to port 9081. That upstream must be running to test `curl -H "Host: api.local" http://127.0.0.1:9080/api`. Other requests use the fallback on port 9082. The selected upstream receives the original path and query.
+
+- Exact host routes take precedence over hostless routes. Within each group, the longest segment-boundary path prefix wins. For example, `/api` matches `/api/items` and excludes `/apix`.
+- Set `protocol = "http1"` for a cleartext HTTP/1.1 upstream, or `protocol = "h2c"` for an upstream that accepts HTTP/2 prior knowledge. The HTTP listener accepts both HTTP/1.1 and HTTP/2 prior knowledge on the same socket. It does not negotiate HTTP/2 using an HTTP/1.1 upgrade.
+- Use `h2c` with an HTTP/2 client for gRPC. The proxy streams the framed messages and preserves gRPC response trailers. HTTP/1.1 WebSocket upgrades use an `http1` route and are tunneled until close or timeout. HTTP/2 extended CONNECT and TLS are outside this phase.
+- Each HTTP route currently has one upstream. TCP mode provides the multiple-backend balancing algorithms and circuit breakers.
+- The upstream receives the original `Host` on HTTP/1.1 and the configured destination as HTTP/2 `:authority`. Supplied forwarding identity headers are stripped. The proxy does not retry application requests.
+
+| HTTP option | Default | Scope |
+| --- | --- | --- |
+| `max_connections` | 256 | Concurrent downstream connections, including upgraded sockets. |
+| `max_in_flight` | 512 | Requests with an active upload, download, or upgrade tunnel. Excess requests receive HTTP 503. |
+| `connect_timeout_ms` | 1000 | Upstream TCP dial deadline. |
+| `request_timeout_ms` | 30000 | Total request deadline through streaming. Increase it for long-running gRPC calls. |
+| `header_timeout_ms` | 5000 | First request deadline and HTTP/1.1 header read deadline. |
+| `idle_timeout_ms` | 30000 | Upstream connection pool idle timeout. |
+| `drain_timeout_ms` | 10000 | Maximum time to drain downstream connections on shutdown. |
+| `tunnel_timeout_ms` | 300000 | Maximum lifetime of an upgraded WebSocket tunnel. |
 
 ## Verify
 

@@ -7,6 +7,8 @@
 
 - Phase 3 · Added five balancing strategies alongside Round Robin, validated per-backend weights, optional active TCP probes and passive dial checks, and per-backend circuit breakers with a single recovery trial.
 
+- Phase 4 · Added a Hyper reverse proxy with HTTP/1.1 and HTTP/2 prior knowledge, host and path routing, upstream connection pooling, streaming uploads and downloads, HTTP/1.1 WebSocket tunnels, and HTTP/2 gRPC frame and trailer forwarding.
+
 ## Architecture decisions
 
 - The first backend slot is assigned in accept order. Failover tries each remaining backend at most once, before forwarding traffic.
@@ -18,14 +20,14 @@
 
 Linux x86_64, Rust and Cargo 1.100.1.
 
-| Quality gate | Phase 1 | Phase 2 | Phase 3 |
-| --- | --- | --- | --- |
-| `cargo fmt --all` | Passed | Passed | Passed |
-| `cargo fmt --all -- --check` | Passed | Passed | Passed |
-| `cargo check --workspace --all-targets` | Passed | Passed | Passed |
-| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed |
-| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests |
-| `cargo build --workspace --release` | Passed | Passed | Passed |
+| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 |
+| --- | --- | --- | --- | --- |
+| `cargo fmt --all` | Passed | Passed | Passed | Passed |
+| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed |
+| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed |
+| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests |
+| `cargo build --workspace --release` | Passed | Passed | Passed | Passed |
 
 The TCP integration suite verifies three-backend rotation and 128 KiB transfers, both directions of half-close, dial failover, admission backpressure, the session deadline, successful drain, forced cancellation, and counter release.
 
@@ -35,7 +37,12 @@ A Linux smoke test launched the release binary with the shipped configuration on
 
 Phase 3 passed all six workspace gates and the Windows MSVC cross-check. The eight TCP integration tests passed five additional consecutive runs. The new tests cover backend ejection after dial failures, active recovery, and single-trial admission. A release smoke test sent 80 TCP connections through smooth weighted Round Robin and observed 50, 20, and 10 connections for configured weights 5, 2, and 1.
 
+Phase 4 passed all six workspace gates and the Windows MSVC cross-check. The HTTP integration tests cover routing precedence, repeat-header filtering, upstream connection reuse, gRPC status trailers, both directions of a WebSocket tunnel, streaming uploads and downloads, overload, stream deadlines, first-request deadlines, and POST failure without retry. A release smoke test ran the sample configuration with two real loopback HTTP backends. Both routes returned the expected backend, including query preservation and the segment boundary case.
+
 ## Known limitations
+
+- The HTTP listener uses cleartext HTTP/1.1 and HTTP/2 prior knowledge. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. TLS and HTTP/2 extended CONNECT remain future work.
+- HTTP routes select one upstream each. TCP mode provides upstream pools, balancing and health checks.
 
 - One Layer 4 listener and one backend pool. Each upstream requires a numeric IP address and new TCP connection.
 - A backend that fails after connect closes the session. Health checks are opt-in and measure TCP connection success. They do not measure application-level readiness.
@@ -47,7 +54,6 @@ Phase 3 passed all six workspace gates and the Windows MSVC cross-check. The eig
 
 | Phase | Scope |
 | --- | --- |
-| 4 · HTTP engine | Hyper HTTP/1.1 and HTTP/2 proxy, upstream pooling, streaming, routing and header policy, WebSocket and gRPC |
 | 5 · Security | Rustls termination, rate limiting, resource safeguards, secure configuration, and admin authentication |
 | 6 · Management | Axum REST API, ArcSwap reload, Prometheus metrics, and web dashboard |
 | 7 · Production readiness | Docker and Compose, stress tests, Criterion benchmarks, reproducible HAProxy and NGINX comparisons, deployment guide |

@@ -12,3 +12,4 @@ lb-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+lb-routing.workspace = true
