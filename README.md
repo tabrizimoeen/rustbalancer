@@ -81,7 +81,7 @@ The HTTP commands default to `config/http-example.toml` and accept `--config`. T
 
 - Exact host routes take precedence over hostless routes. Within each group, the longest segment-boundary path prefix wins. For example, `/api` matches `/api/items` and excludes `/apix`.
 - Set `protocol = "http1"` for a cleartext HTTP/1.1 upstream, or `protocol = "h2c"` for an upstream that accepts HTTP/2 prior knowledge. The HTTP listener accepts both HTTP/1.1 and HTTP/2 prior knowledge on the same socket. It does not negotiate HTTP/2 using an HTTP/1.1 upgrade.
-- Use `h2c` with an HTTP/2 client for gRPC. The proxy streams the framed messages and preserves gRPC response trailers. HTTP/1.1 WebSocket upgrades use an `http1` route and are tunneled until close or timeout. HTTP/2 extended CONNECT and TLS are outside this phase.
+- Use `h2c` with an HTTP/2 client for gRPC. The proxy streams the framed messages and preserves gRPC response trailers. HTTP/1.1 WebSocket upgrades use an `http1` route and are tunneled until close or timeout. HTTP/2 extended CONNECT is outside the current scope. See the HTTPS section to enable downstream TLS.
 - Each HTTP route currently has one upstream. TCP mode provides the multiple-backend balancing algorithms and circuit breakers.
 - The upstream receives the original `Host` on HTTP/1.1 and the configured destination as HTTP/2 `:authority`. Supplied forwarding identity headers are stripped. The proxy does not retry application requests.
 
@@ -95,6 +95,44 @@ The HTTP commands default to `config/http-example.toml` and accept `--config`. T
 | `idle_timeout_ms` | 30000 | Upstream connection pool idle timeout. |
 | `drain_timeout_ms` | 10000 | Maximum time to drain downstream connections on shutdown. |
 | `tunnel_timeout_ms` | 300000 | Maximum lifetime of an upgraded WebSocket tunnel. |
+
+## Enable HTTPS and management authentication
+
+The existing HTTP configuration continues to work. To test HTTPS from Ubuntu or WSL, create a local certificate in the ignored configuration directory:
+
+```sh
+mkdir -p config/local-tls
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
+  -days 7 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+  -keyout config/local-tls/key.pem -out config/local-tls/cert.pem
+cargo run --locked -- --config config/https-example.toml check-http
+cargo run --locked --release -- --config config/https-example.toml run-http
+```
+
+With the example upstream on port 9082, use a separate terminal to verify HTTPS using the generated certificate:
+
+```sh
+curl --cacert config/local-tls/cert.pem https://127.0.0.1:9443/
+```
+
+Use an appropriate certificate and complete PEM chain for the configured hostname when deploying. TLS terminates at RustBalancer. Routes still use cleartext HTTP/1.1 or h2c on the upstream connection. The listener limits concurrent handshakes and expires incomplete ones. Relative certificate paths are resolved from the TOML file.
+
+The example `[rate_limit]` bucket allows 100 requests per second and a burst of 200 per process. Excess requests get `429 Too Many Requests` and `Retry-After: 1`. Omit the table to disable rate limiting.
+
+The `/_rustbalancer/health` endpoint is disabled by default. To enable it, uncomment the example `[admin]` block and set the token before running the process:
+
+```sh
+export RUSTBALANCER_ADMIN_TOKEN="$(openssl rand -hex 32)"
+```
+
+For a local authenticated check from the same shell environment, use:
+
+```sh
+curl --cacert config/local-tls/cert.pem \
+  -H "Authorization: Bearer $RUSTBALANCER_ADMIN_TOKEN" https://127.0.0.1:9443/_rustbalancer/health
+```
+
+The endpoint returns `200` with `ok` after authentication and `401` without a valid token. It checks the proxy process only. Admin configuration requires TLS on non-loopback addresses. Keep the token outside TOML and the private key outside Git.
 
 ## Verify
 

@@ -1,5 +1,6 @@
 mod body;
 mod headers;
+mod security;
 
 use std::{convert::Infallible, future::Future, io, net::SocketAddr, sync::Arc};
 
@@ -20,9 +21,11 @@ use hyper_util::{
 };
 use lb_config::HttpConfig;
 use lb_routing::Protocol;
+use lb_security::{ADMIN_HEALTH_PATH, SecurityError};
+use security::Security;
 use thiserror::Error;
 use tokio::{
-    io::copy_bidirectional,
+    io::{AsyncRead, AsyncWrite, copy_bidirectional},
     net::{TcpListener, TcpStream},
     sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, watch},
     task::JoinSet,
@@ -38,6 +41,10 @@ pub enum HttpServerError {
     },
     #[error("HTTP accept failed: {0}")]
     Accept(#[source] io::Error),
+    #[error(transparent)]
+    Security(#[from] SecurityError),
+    #[error("admin requires TLS when HTTP listens on a non-loopback address")]
+    AdminPlaintext,
 }
 
 pub struct HttpServer {
@@ -47,13 +54,30 @@ pub struct HttpServer {
 
 struct Proxy {
     config: HttpConfig,
+    security: Security,
     http1: Client<HttpConnector, ProxyBody>,
     http2: Client<HttpConnector, ProxyBody>,
     requests: Arc<Semaphore>,
 }
 
 impl HttpServer {
+    pub fn validate_security(config: &HttpConfig) -> Result<(), HttpServerError> {
+        Self::load_security(config)?;
+        Ok(())
+    }
+
+    fn load_security(config: &HttpConfig) -> Result<Security, HttpServerError> {
+        if config.admin.is_some()
+            && config.tls.is_none()
+            && !config.listen.ip().to_canonical().is_loopback()
+        {
+            return Err(HttpServerError::AdminPlaintext);
+        }
+        Ok(Security::load(config)?)
+    }
+
     pub async fn bind(config: HttpConfig) -> Result<Self, HttpServerError> {
+        let security = Self::load_security(&config)?;
         let listener =
             TcpListener::bind(config.listen)
                 .await
@@ -82,6 +106,7 @@ impl HttpServer {
                 http2: client(true),
                 requests,
                 config,
+                security,
             }),
         })
     }
@@ -134,6 +159,40 @@ async fn serve_connection(
     proxy: Arc<Proxy>,
     mut stop: watch::Receiver<bool>,
 ) {
+    let Some(tls) = &proxy.security.tls else {
+        serve_http(socket, peer, proxy, stop, None).await;
+        return;
+    };
+
+    let Ok(slot) = tls.handshakes.try_acquire() else {
+        tracing::debug!(%peer, "TLS handshake limit reached");
+        return;
+    };
+    let accepted = tokio::select! {
+        biased;
+        () = async { let _ = stop.wait_for(|stopping| *stopping).await; } => return,
+        result = timeout(tls.timeout, tls.acceptor.accept(socket)) => result,
+    };
+    drop(slot);
+    match accepted {
+        Ok(Ok(stream)) => {
+            let h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2");
+            serve_http(stream, peer, proxy, stop, Some(h2)).await;
+        }
+        Ok(Err(error)) => tracing::debug!(%peer, %error, "TLS handshake failed"),
+        Err(_) => tracing::debug!(%peer, "TLS handshake timed out"),
+    }
+}
+
+async fn serve_http<T>(
+    socket: T,
+    peer: SocketAddr,
+    proxy: Arc<Proxy>,
+    mut stop: watch::Receiver<bool>,
+    negotiated_h2: Option<bool>,
+) where
+    T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let (send_tunnel, mut tunnel) = mpsc::channel(1);
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -155,11 +214,22 @@ async fn serve_connection(
         first_request.clone().notified_owned(),
     );
     tokio::pin!(startup);
-    let service = service_fn(move |request| {
+    let service = service_fn(move |request: Request<Incoming>| {
         first_request.notify_one();
         let proxy = proxy.clone();
         let send_tunnel = send_tunnel.clone();
-        async move { Ok::<_, Infallible>(proxy.forward(request, &send_tunnel).await) }
+        async move {
+            let response =
+                if negotiated_h2.is_some_and(|h2| h2 != (request.version() == Version::HTTP_2)) {
+                    message(
+                        StatusCode::BAD_REQUEST,
+                        "protocol differs from TLS negotiation",
+                    )
+                } else {
+                    proxy.forward(request, &send_tunnel).await
+                };
+            Ok::<_, Infallible>(response)
+        }
     });
     let connection = builder.serve_connection_with_upgrades(TokioIo::new(socket), service);
     tokio::pin!(connection);
@@ -209,6 +279,22 @@ impl Proxy {
             Some(authority) => authority,
             None => return message(StatusCode::BAD_REQUEST, "missing or conflicting authority"),
         };
+        if self
+            .security
+            .rate_limit
+            .as_ref()
+            .is_some_and(|limit| !limit.admit())
+        {
+            let mut response = message(StatusCode::TOO_MANY_REQUESTS, "request rate exceeded");
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            return response;
+        }
+        let path = request.uri().path();
+        if path == "/_rustbalancer" || path.starts_with("/_rustbalancer/") {
+            return self.admin(&request);
+        }
         let route = match self
             .config
             .router
@@ -308,6 +394,34 @@ impl Proxy {
         parts.extensions.clear();
         headers::sanitize(&mut parts.headers, switching, false);
         Response::from_parts(parts, bounded(incoming, end, permit))
+    }
+
+    fn admin(&self, request: &Request<Incoming>) -> Response<ProxyBody> {
+        let Some(auth) = &self.security.admin else {
+            return message(StatusCode::NOT_FOUND, "no matching route");
+        };
+        if request.uri().path() != ADMIN_HEALTH_PATH {
+            return message(StatusCode::NOT_FOUND, "no matching route");
+        }
+        let mut response = if !auth.permits(request.headers()) {
+            let mut response = message(StatusCode::UNAUTHORIZED, "authentication required");
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+            response
+        } else if request.method() != Method::GET {
+            let mut response = message(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
+            response
+                .headers_mut()
+                .insert(header::ALLOW, HeaderValue::from_static("GET"));
+            response
+        } else {
+            message(StatusCode::OK, "ok")
+        };
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
     }
 }
 

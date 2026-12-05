@@ -86,13 +86,16 @@ async fn run(cli: Cli) -> Result<(), AppError> {
         }
         Command::CheckHttp => {
             let config = HttpConfig::load(&config_path)?;
+            HttpServer::validate_security(&config)?;
             tracing::info!(listen = %config.listen, routes = config.router.route_count(), "HTTP configuration valid");
         }
         Command::RunHttp => {
             let shutdown = shutdown_signal().map_err(AppError::Signal)?;
-            let server = HttpServer::bind(HttpConfig::load(&config_path)?).await?;
+            let config = HttpConfig::load(&config_path)?;
+            let tls = config.tls.is_some();
+            let server = HttpServer::bind(config).await?;
             let address = server.local_addr().map_err(AppError::ListenerAddress)?;
-            tracing::info!(listen = %address, "HTTP listener ready");
+            tracing::info!(listen = %address, tls, "HTTP listener ready");
             server.serve(shutdown).await?;
         }
     }

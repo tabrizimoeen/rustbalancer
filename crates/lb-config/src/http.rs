@@ -1,4 +1,8 @@
-use std::{net::SocketAddr, path::Path, time::Duration};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use lb_routing::{Protocol, RouteError, RouteSpec, Router};
 use serde::Deserialize;
@@ -18,6 +22,29 @@ pub struct HttpConfig {
     pub drain_timeout: Duration,
     pub tunnel_timeout: Duration,
     pub router: Router,
+    pub tls: Option<TlsConfig>,
+    pub rate_limit: Option<RateLimitConfig>,
+    pub admin: Option<AdminConfig>,
+}
+
+#[derive(Debug)]
+pub struct TlsConfig {
+    pub certificate_file: PathBuf,
+    pub private_key_file: PathBuf,
+    pub handshake_timeout: Duration,
+    pub max_handshakes: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RateLimitConfig {
+    pub requests_per_second: u32,
+    pub burst: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminConfig {
+    pub token_env: String,
 }
 
 #[derive(Debug, Error)]
@@ -30,6 +57,14 @@ pub enum HttpConfigError {
     Limit(&'static str),
     #[error("an HTTP upstream points to the listener: {0}")]
     SelfProxy(SocketAddr),
+    #[error("TLS file paths cannot be empty")]
+    TlsFile,
+    #[error("rate_limit.requests_per_second and rate_limit.burst must each be in 1..=1000000")]
+    Rate,
+    #[error("admin.token_env must be a valid environment variable name")]
+    TokenEnv,
+    #[error("admin requires TLS when HTTP listens on a non-loopback address")]
+    AdminPlaintext,
     #[error("invalid HTTP TOML: {0}")]
     Parse(#[from] toml::de::Error),
 }
@@ -39,6 +74,9 @@ pub enum HttpConfigError {
 struct RawConfig {
     http: RawHttp,
     routes: Vec<RawRoute>,
+    tls: Option<RawTls>,
+    rate_limit: Option<RawRateLimit>,
+    admin: Option<AdminConfig>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +111,32 @@ impl Default for RawHttp {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawTls {
+    certificate_file: PathBuf,
+    private_key_file: PathBuf,
+    #[serde(default = "default_tls_timeout")]
+    handshake_timeout_ms: u64,
+    #[serde(default = "default_tls_limit")]
+    max_handshakes: usize,
+}
+
+fn default_tls_timeout() -> u64 {
+    5000
+}
+
+fn default_tls_limit() -> usize {
+    32
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRateLimit {
+    requests_per_second: u32,
+    burst: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawRoute {
     host: Option<String>,
     path_prefix: String,
@@ -93,20 +157,82 @@ impl HttpConfig {
     pub fn load(path: &Path) -> Result<Self, HttpConfigError> {
         let bytes = read_config(path)?;
         let text = std::str::from_utf8(&bytes).map_err(ConfigError::from)?;
-        Self::parse(text)
+        let mut config = Self::parse(text)?;
+        if let Some(tls) = &mut config.tls {
+            let base = path.parent().unwrap_or_else(|| Path::new("."));
+            tls.certificate_file = base.join(&tls.certificate_file);
+            tls.private_key_file = base.join(&tls.private_key_file);
+        }
+        Ok(config)
     }
 
     pub fn parse(text: &str) -> Result<Self, HttpConfigError> {
         if text.len() as u64 > MAX_CONFIG_BYTES {
             return Err(ConfigError::TooLarge.into());
         }
-        let RawConfig { http, routes } = toml::from_str(text)?;
+        let RawConfig {
+            http,
+            routes,
+            tls,
+            rate_limit,
+            admin,
+        } = toml::from_str(text)?;
         for (field, value) in [
             ("http.max_connections", http.max_connections),
             ("http.max_in_flight", http.max_in_flight),
         ] {
             if !(1..=MAX_CONNECTIONS).contains(&value) {
                 return Err(HttpConfigError::Limit(field));
+            }
+        }
+        let tls = tls
+            .map(|raw| {
+                if raw.certificate_file.as_os_str().is_empty()
+                    || raw.private_key_file.as_os_str().is_empty()
+                {
+                    return Err(HttpConfigError::TlsFile);
+                }
+                if !(1..=MAX_CONNECTIONS).contains(&raw.max_handshakes) {
+                    return Err(HttpConfigError::Limit("tls.max_handshakes"));
+                }
+                Ok(TlsConfig {
+                    certificate_file: raw.certificate_file,
+                    private_key_file: raw.private_key_file,
+                    handshake_timeout: timeout(
+                        "tls.handshake_timeout_ms",
+                        raw.handshake_timeout_ms,
+                    )?,
+                    max_handshakes: raw.max_handshakes.min(http.max_connections),
+                })
+            })
+            .transpose()?;
+        let rate_limit = rate_limit
+            .map(|raw| {
+                if !(1..=1_000_000).contains(&raw.requests_per_second)
+                    || !(1..=1_000_000).contains(&raw.burst)
+                {
+                    return Err(HttpConfigError::Rate);
+                }
+                Ok(RateLimitConfig {
+                    requests_per_second: raw.requests_per_second,
+                    burst: raw.burst,
+                })
+            })
+            .transpose()?;
+        if let Some(admin) = &admin {
+            let name = admin.token_env.as_bytes();
+            if name.len() > 128
+                || !name
+                    .first()
+                    .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+                || !name
+                    .iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            {
+                return Err(HttpConfigError::TokenEnv);
+            }
+            if tls.is_none() && !http.listen.ip().to_canonical().is_loopback() {
+                return Err(HttpConfigError::AdminPlaintext);
             }
         }
         let mut specs = Vec::with_capacity(routes.len());
@@ -139,6 +265,9 @@ impl HttpConfig {
             drain_timeout: timeout("http.drain_timeout_ms", http.drain_timeout_ms)?,
             tunnel_timeout: timeout("http.tunnel_timeout_ms", http.tunnel_timeout_ms)?,
             router: Router::new(specs)?,
+            tls,
+            rate_limit,
+            admin,
         })
     }
 }
@@ -170,5 +299,31 @@ mod tests {
         }
         assert!(HttpConfig::parse(&format!("[http]\n{route}{route}")).is_err());
         assert!(HttpConfig::parse(&format!("[http]\n{route}protocol = 'https'")).is_err());
+    }
+
+    #[test]
+    fn rejects_non_loopback_admin_without_tls_and_validates_limits() {
+        let route = "[[routes]]\npath_prefix = '/'\nupstream = '127.0.0.1:9082'\n";
+        assert!(matches!(
+            HttpConfig::parse(&format!(
+                "[http]\nlisten = '0.0.0.0:9080'\n[admin]\ntoken_env = 'ADMIN_KEY'\n{route}"
+            )),
+            Err(HttpConfigError::AdminPlaintext)
+        ));
+        for invalid in [
+            "[admin]\ntoken_env = 'not-an-env-name'",
+            "[rate_limit]\nrequests_per_second = 0\nburst = 1",
+            "[tls]\ncertificate_file = ''\nprivate_key_file = 'key.pem'",
+            "[tls]\ncertificate_file = 'cert.pem'\nprivate_key_file = 'key.pem'\nmax_handshakes = 0",
+        ] {
+            assert!(
+                HttpConfig::parse(&format!("[http]\n{invalid}\n{route}")).is_err(),
+                "{invalid}"
+            );
+        }
+        let config = HttpConfig::parse(&format!(
+            "[http]\nlisten = '0.0.0.0:9080'\nmax_connections = 4\n[admin]\ntoken_env = 'ADMIN_KEY'\n[tls]\ncertificate_file = 'cert.pem'\nprivate_key_file = 'key.pem'\n{route}"
+        )).unwrap();
+        assert_eq!(config.tls.unwrap().max_handshakes, 4);
     }
 }

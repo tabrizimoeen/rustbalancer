@@ -9,6 +9,8 @@
 
 - Phase 4 · Added a Hyper reverse proxy with HTTP/1.1 and HTTP/2 prior knowledge, host and path routing, upstream connection pooling, streaming uploads and downloads, HTTP/1.1 WebSocket tunnels, and HTTP/2 gRPC frame and trailer forwarding.
 
+- Phase 5 · Added Rustls HTTPS termination with ALPN, handshake admission and timeout, a global HTTP token bucket, and an opt-in bearer-protected administration health endpoint.
+
 ## Architecture decisions
 
 - The first backend slot is assigned in accept order. Failover tries each remaining backend at most once, before forwarding traffic.
@@ -20,14 +22,14 @@
 
 Linux x86_64, Rust and Cargo 1.100.1.
 
-| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 |
-| --- | --- | --- | --- | --- |
-| `cargo fmt --all` | Passed | Passed | Passed | Passed |
-| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed |
-| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed |
-| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed |
-| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests |
-| `cargo build --workspace --release` | Passed | Passed | Passed | Passed |
+| Quality gate | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 |
+| --- | --- | --- | --- | --- | --- |
+| `cargo fmt --all` | Passed | Passed | Passed | Passed | Passed |
+| `cargo fmt --all -- --check` | Passed | Passed | Passed | Passed | Passed |
+| `cargo check --workspace --all-targets` | Passed | Passed | Passed | Passed | Passed |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed | Passed | Passed | Passed | Passed |
+| `cargo test --workspace --all-features` | 7 passed | 13 passed, including 6 TCP integration tests | 22 passed, including 8 TCP integration tests | 32 passed, including 8 TCP and 8 HTTP integration tests | 39 passed, including 8 TCP, 11 HTTP and 1 management integration test |
+| `cargo build --workspace --release` | Passed | Passed | Passed | Passed | Passed |
 
 The TCP integration suite verifies three-backend rotation and 128 KiB transfers, both directions of half-close, dial failover, admission backpressure, the session deadline, successful drain, forced cancellation, and counter release.
 
@@ -39,9 +41,12 @@ Phase 3 passed all six workspace gates and the Windows MSVC cross-check. The eig
 
 Phase 4 passed all six workspace gates and the Windows MSVC cross-check. The HTTP integration tests cover routing precedence, repeat-header filtering, upstream connection reuse, gRPC status trailers, both directions of a WebSocket tunnel, streaming uploads and downloads, overload, stream deadlines, first-request deadlines, and POST failure without retry. A release smoke test ran the sample configuration with two real loopback HTTP backends. Both routes returned the expected backend, including query preservation and the segment boundary case.
 
+Phase 5 passed all six Linux workspace gates. The TLS integration client verified the test certificate and negotiated HTTP/1.1 and HTTP/2 over TLS. The release smoke test forwarded a request over trusted HTTPS and verified management responses of 401 without credentials and 200 with the configured token. The Windows MSVC cross-check was attempted and stopped while building ring because the Linux runner lacks the MSVC librarian `lib.exe`. Native Windows remains unverified for this phase.
+
 ## Known limitations
 
-- The HTTP listener uses cleartext HTTP/1.1 and HTTP/2 prior knowledge. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. TLS and HTTP/2 extended CONNECT remain future work.
+- The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
+- Rate limiting is global per HTTP proxy process. The management endpoint reports process health. The management API, dashboard, and Prometheus export remain pending.
 - HTTP routes select one upstream each. TCP mode provides upstream pools, balancing and health checks.
 
 - One Layer 4 listener and one backend pool. Each upstream requires a numeric IP address and new TCP connection.
@@ -54,6 +59,5 @@ Phase 4 passed all six workspace gates and the Windows MSVC cross-check. The HTT
 
 | Phase | Scope |
 | --- | --- |
-| 5 · Security | Rustls termination, rate limiting, resource safeguards, secure configuration, and admin authentication |
 | 6 · Management | Axum REST API, ArcSwap reload, Prometheus metrics, and web dashboard |
 | 7 · Production readiness | Docker and Compose, stress tests, Criterion benchmarks, reproducible HAProxy and NGINX comparisons, deployment guide |
