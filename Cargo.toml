@@ -4,6 +4,7 @@ members = [
     "crates/lb-core",
     "crates/lb-config",
     "crates/lb-balancing",
+    "crates/lb-health",
     "crates/lb-transport",
 ]
 resolver = "3"
@@ -17,6 +18,7 @@ publish = false
 lb-core = { path = "crates/lb-core" }
 lb-config = { path = "crates/lb-config" }
 lb-balancing = { path = "crates/lb-balancing" }
+lb-health = { path = "crates/lb-health" }
 lb-transport = { path = "crates/lb-transport" }
 clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }

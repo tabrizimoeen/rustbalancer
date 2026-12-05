@@ -200,11 +200,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lb-health"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "lb-transport"
 version = "0.1.0"
 dependencies = [
  "lb-balancing",
  "lb-config",
+ "lb-health",
  "thiserror",
  "tokio",
  "tracing",

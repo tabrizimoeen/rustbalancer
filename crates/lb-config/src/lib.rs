@@ -29,6 +29,17 @@ pub struct TcpConfig {
     pub connect_timeout: Duration,
     pub session_timeout: Duration,
     pub drain_timeout: Duration,
+    pub health: Option<HealthConfig>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct HealthConfig {
+    pub active: bool,
+    pub interval: Duration,
+    pub probe_timeout: Duration,
+    pub cooldown: Duration,
+    pub active_failures: u32,
+    pub passive_failures: u32,
 }
 
 impl TcpConfig {
@@ -49,8 +60,14 @@ pub enum ConfigError {
     Parse(#[from] toml::de::Error),
     #[error("tcp.max_connections must be in 1..={MAX_CONNECTIONS}")]
     ConnectionLimit,
-    #[error("tcp.{0} must be in 1..={MAX_TIMEOUT_MS} milliseconds")]
+    #[error("{0} must be in 1..={MAX_TIMEOUT_MS} milliseconds")]
     Timeout(&'static str),
+    #[error("{0} must be in 1..=1000")]
+    Threshold(&'static str),
+    #[error("health.probe_timeout_ms must be no greater than health.interval_ms")]
+    ProbeInterval,
+    #[error("health.interval_ms must be at least 100 milliseconds")]
+    MinimumInterval,
     #[error("an upstream points to the listener: {0}")]
     SelfProxy(SocketAddr),
     #[error(transparent)]
@@ -62,6 +79,7 @@ pub enum ConfigError {
 struct RawConfig {
     tcp: RawTcp,
     backends: Vec<RawBackend>,
+    health: Option<RawHealth>,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +110,62 @@ impl Default for RawTcp {
 #[serde(rename_all = "snake_case")]
 enum RawAlgorithm {
     RoundRobin,
+    SmoothWeightedRoundRobin,
+    LeastConnections,
+    WeightedLeastConnections,
+    IpHash,
+    ConsistentHash,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct RawHealth {
+    active: bool,
+    interval_ms: u64,
+    probe_timeout_ms: u64,
+    cooldown_ms: u64,
+    active_failures: u32,
+    passive_failures: u32,
+}
+
+impl Default for RawHealth {
+    fn default() -> Self {
+        Self {
+            active: true,
+            interval_ms: 5000,
+            probe_timeout_ms: 1000,
+            cooldown_ms: 5000,
+            active_failures: 2,
+            passive_failures: 2,
+        }
+    }
+}
+
+impl RawHealth {
+    fn validate(self) -> Result<HealthConfig, ConfigError> {
+        if self.interval_ms < 100 {
+            return Err(ConfigError::MinimumInterval);
+        }
+        if self.probe_timeout_ms > self.interval_ms {
+            return Err(ConfigError::ProbeInterval);
+        }
+        for (field, count) in [
+            ("health.active_failures", self.active_failures),
+            ("health.passive_failures", self.passive_failures),
+        ] {
+            if !(1..=1000).contains(&count) {
+                return Err(ConfigError::Threshold(field));
+            }
+        }
+        Ok(HealthConfig {
+            active: self.active,
+            interval: timeout("health.interval_ms", self.interval_ms)?,
+            probe_timeout: timeout("health.probe_timeout_ms", self.probe_timeout_ms)?,
+            cooldown: timeout("health.cooldown_ms", self.cooldown_ms)?,
+            active_failures: self.active_failures,
+            passive_failures: self.passive_failures,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -99,6 +173,12 @@ enum RawAlgorithm {
 struct RawBackend {
     name: String,
     address: SocketAddr,
+    #[serde(default = "default_weight")]
+    weight: u16,
+}
+
+fn default_weight() -> u16 {
+    1
 }
 
 impl Config {
@@ -131,11 +211,17 @@ impl Config {
             listen: config.listen,
             algorithm: match config.algorithm {
                 RawAlgorithm::RoundRobin => Algorithm::RoundRobin,
+                RawAlgorithm::SmoothWeightedRoundRobin => Algorithm::SmoothWeightedRoundRobin,
+                RawAlgorithm::LeastConnections => Algorithm::LeastConnections,
+                RawAlgorithm::WeightedLeastConnections => Algorithm::WeightedLeastConnections,
+                RawAlgorithm::IpHash => Algorithm::IpHash,
+                RawAlgorithm::ConsistentHash => Algorithm::ConsistentHash,
             },
             max_connections,
-            connect_timeout: timeout("connect_timeout_ms", config.connect_timeout_ms)?,
-            session_timeout: timeout("session_timeout_ms", config.session_timeout_ms)?,
-            drain_timeout: timeout("drain_timeout_ms", config.drain_timeout_ms)?,
+            connect_timeout: timeout("tcp.connect_timeout_ms", config.connect_timeout_ms)?,
+            session_timeout: timeout("tcp.session_timeout_ms", config.session_timeout_ms)?,
+            drain_timeout: timeout("tcp.drain_timeout_ms", config.drain_timeout_ms)?,
+            health: raw.health.map(RawHealth::validate).transpose()?,
         };
         let backends = BackendRegistry::new(
             raw.backends
@@ -143,6 +229,7 @@ impl Config {
                 .map(|backend| BackendSpec {
                     name: backend.name,
                     address: backend.address,
+                    weight: backend.weight,
                 })
                 .collect(),
         )?;
@@ -228,5 +315,26 @@ mod tests {
             .unwrap()
             .into_parts();
         assert_eq!(registry.entries().len(), 3);
+    }
+
+    #[test]
+    fn parses_phase_three_options_and_rejects_bad_health_settings() {
+        let text = format!(
+            "[tcp]\nalgorithm = 'weighted_least_connections'\n[health]\nactive = false\npassive_failures = 3\n{BACKENDS}weight = 5"
+        );
+        let (tcp, backends) = Config::parse(&text).unwrap().into_parts();
+        assert_eq!(tcp.algorithm, Algorithm::WeightedLeastConnections);
+        assert!(!tcp.health.unwrap().active);
+        assert_eq!(tcp.health.unwrap().passive_failures, 3);
+        assert_eq!(backends.entries()[0].weight(), 5);
+        for fields in [
+            "interval_ms = 1",
+            "probe_timeout_ms = 6000",
+            "passive_failures = 0",
+            "cooldown_ms = 0",
+        ] {
+            assert!(Config::parse(&format!("[tcp]\n[health]\n{fields}\n{BACKENDS}")).is_err());
+        }
+        assert!(Config::parse(&format!("[tcp]\n{BACKENDS}weight = 0")).is_err());
     }
 }

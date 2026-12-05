@@ -26,12 +26,38 @@ Open http://127.0.0.1:8080 or run `curl http://127.0.0.1:8080/`. Each new TCP co
 | Key | Example | Meaning |
 | --- | --- | --- |
 | `tcp.listen` | `127.0.0.1:8080` | Listener socket address. Port 0 requests a port from the OS. |
-| `tcp.algorithm` | `round_robin` | Algorithm available in this phase. |
+| `tcp.algorithm` | `round_robin` | Strategy for selecting a backend for each new TCP connection. |
 | `tcp.max_connections` | `1024` | Maximum tracked session tasks, including upstream dialing. |
 | `tcp.connect_timeout_ms` | `1000` | Deadline for each individual upstream dial. |
 | `tcp.session_timeout_ms` | `300000` | Maximum wall-clock lifetime from accept, including dialing and forwarding. |
 | `tcp.drain_timeout_ms` | `10000` | Time allowed for outstanding sessions to drain after the listener closes. |
 | `backends` | `backend-1` at `127.0.0.1:8081` | One to 256 uniquely named upstream socket addresses, in selection order. |
+
+### Balancing and health
+
+| Algorithm | Selection |
+| --- | --- |
+| `round_robin` | Rotate through the pool once per accepted connection. |
+| `smooth_weighted_round_robin` | Interleave primary choices according to backend `weight`. |
+| `least_connections` | Prefer the fewest active or dialing sessions. |
+| `weighted_least_connections` | Prefer the lowest projected load, calculated as (active and dialing sessions + 1) / weight. |
+| `ip_hash` | Choose a starting slot from the client IP address. |
+| `consistent_hash` | Rank backend identities using rendezvous hashing and the client IP address. Adding a backend changes only the keys it wins. |
+
+Set `weight` on each `[[backends]]` entry for the weighted algorithms. Weights default to 1 and accept integers from 1 through 1000. Weights 5, 2, and 1 give those primary selection shares when all three backends are available under smooth weighted Round Robin.
+
+Omit `[health]` to retain the original behavior. An empty `[health]` table enables both active TCP probes and passive dial checks with the following defaults:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `active` | `true` | Periodic TCP connect probes. Setting it to false keeps passive checks enabled. |
+| `interval_ms` | `5000` | Interval between probes of the same backend. Minimum 100 ms. |
+| `probe_timeout_ms` | `1000` | Deadline for each probe. Must fit within the interval. |
+| `cooldown_ms` | `5000` | Minimum time before an open circuit admits a trial connection. |
+| `active_failures` | `2` | Consecutive probe failures that open the circuit. |
+| `passive_failures` | `2` | Consecutive forwarding dial failures that open the circuit. |
+
+After cooldown, one active probe or client dial may test that backend. A successful connect closes the circuit. Failed or cancelled trials start another cooldown. A successful TCP handshake shows reachability to the listening socket. Application-level responses and failure attribution after connection establishment are outside these checks. If every backend is unavailable, the proxy promptly closes new client connections. Logs record circuit transitions.
 
 Provision OS file descriptors for the configured cap. Each active forwarding session uses two sockets. Leave room for listeners and runtime overhead. Keep backend addresses separate from every interface that can reach the listener, especially when using a wildcard bind or NAT.
 
