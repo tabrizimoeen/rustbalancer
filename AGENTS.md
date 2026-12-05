@@ -7,3 +7,7 @@
 - Validate all configuration before activation. Require authentication for administrative endpoints by default.
 - Maintain Windows development and Linux deployment support. Document major decisions in ADRs.
 - Run formatting, workspace checks, strict Clippy, tests, and release builds at each phase. Record actual results in PROJECT_STATUS.md. Measure before making performance claims.
+
+## Graphify
+
+Use the committed `graphify-out/graph.json` to orient yourself in the Rust code and Cargo dependency graph. Confirm important details against the source. When changing Rust code or Cargo manifests, regenerate the graph using the commands in the README.

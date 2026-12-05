@@ -46,3 +46,18 @@ cargo build --workspace --release
 ```
 
 See the [architecture](docs/architecture.md), [workspace ADR](docs/adr/0001-workspace-boundaries.md), and [TCP ADR](docs/adr/0002-tcp-admission-and-drain.md).
+
+## Explore the code with Graphify
+
+Download [the interactive graph](graphify-out/graph.html) and open it in a browser, or read [the graph report](graphify-out/GRAPH_REPORT.md). The graph indexes Rust symbols, relationships, and Cargo workspace dependencies. Generation runs locally without an API key and does not index Markdown or TOML configuration contents.
+
+From the repository root, install the pinned Graphify CLI and regenerate the graph:
+
+```sh
+uv tool install graphifyy==0.9.127
+graphify extract . --code-only --cargo --force
+graphify cluster-only . --no-label
+graphify explain TcpServer
+```
+
+For the optional Codex skill, run `graphify install --project --platform codex` in your clone. The upstream installer writes project-level assistant instructions and a Codex hook.
