@@ -1,0 +1,19 @@
+[tcp]
+listen = "127.0.0.1:8080"
+algorithm = "round_robin"
+max_connections = 1024
+connect_timeout_ms = 1000
+session_timeout_ms = 300000
+drain_timeout_ms = 10000
+
+[[backends]]
+name = "backend-1"
+address = "127.0.0.1:8081"
+
+[[backends]]
+name = "backend-2"
+address = "127.0.0.1:8082"
+
+[[backends]]
+name = "backend-3"
+address = "127.0.0.1:8083"

@@ -1,0 +1,19 @@
+[package]
+name = "lb-transport"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lb-balancing.workspace = true
+lb-config.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[[test]]
+name = "tcp"
+path = "../../tests/tcp.rs"

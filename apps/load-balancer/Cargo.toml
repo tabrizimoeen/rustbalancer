@@ -1,0 +1,18 @@
+[package]
+name = "load-balancer"
+description = "RustBalancer TCP load balancer"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+lb-config.workspace = true
+lb-transport.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
