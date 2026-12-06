@@ -1,0 +1,640 @@
+{
+  "started_at_utc": "2026-12-06T18:36:33.604215+00:00",
+  "binary_sha256": "195ad297abd82a6f4332dc85141a33df3e9b06fa29d0bea685b1527aab0cf960",
+  "logical_cpus": 20,
+  "tokio_worker_threads": 1,
+  "rust_log": "off",
+  "network": {
+    "nf_conntrack_count": 0,
+    "nf_conntrack_max": 262144,
+    "network_namespace": "net:[4026532413]"
+  },
+  "isolated_network": true,
+  "system": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "binary": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/target/release/load-balancer",
+  "version": "load-balancer 0.1.0",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "settings": {
+    "mode": "all",
+    "rustbalancer": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/target/release/load-balancer",
+    "clients": 16,
+    "max_in_flight": 32,
+    "stress_clients": [
+      16,
+      32,
+      64,
+      128,
+      256
+    ],
+    "load_seconds": 60,
+    "stress_seconds": 30,
+    "soak_seconds": 180,
+    "sample_seconds": 30,
+    "payload_bytes": 1024,
+    "max_error_rate": 0,
+    "max_p99_ms": 1000,
+    "output": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/benches/results/20261206-183519-883781Z/endurance.json"
+  },
+  "latency": "successful requests only; 0.1ms upper-bound buckets; capped at 10000ms",
+  "phases": [
+    {
+      "name": "warmup",
+      "clients": 16,
+      "requested_seconds": 5,
+      "censored_at_deadline": 16,
+      "cleanup_seconds": 0.0,
+      "completed": 157663,
+      "errors": {},
+      "attempts": 157663,
+      "error_rate": 0.0,
+      "seconds": 5.002,
+      "requests_per_second": 31517.0,
+      "p50_ms": 0.5,
+      "p95_ms": 0.9,
+      "p99_ms": 1.7,
+      "backend_counts": {
+        "35935": 52554,
+        "46725": 52554,
+        "52769": 52555
+      },
+      "samples": [
+        {
+          "phase": "warmup",
+          "elapsed_seconds": 5.001,
+          "completed": 157663,
+          "errors": {},
+          "attempts": 157663,
+          "error_rate": 0.0,
+          "seconds": 5.001,
+          "requests_per_second": 31528.5,
+          "p50_ms": 0.5,
+          "p95_ms": 0.9,
+          "p99_ms": 1.7,
+          "backend_counts": {
+            "35935": 52554,
+            "46725": 52554,
+            "52769": 52555
+          },
+          "rss_kib": 7596,
+          "file_descriptors": 35,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "load",
+      "clients": 16,
+      "requested_seconds": 60,
+      "censored_at_deadline": 16,
+      "cleanup_seconds": 0.0,
+      "completed": 2072317,
+      "errors": {},
+      "attempts": 2072317,
+      "error_rate": 0.0,
+      "seconds": 60.002,
+      "requests_per_second": 34537.3,
+      "p50_ms": 0.5,
+      "p95_ms": 0.7,
+      "p99_ms": 1.1,
+      "backend_counts": {
+        "35935": 690773,
+        "52769": 690772,
+        "46725": 690772
+      },
+      "samples": [
+        {
+          "phase": "load",
+          "elapsed_seconds": 30.001,
+          "completed": 1005305,
+          "errors": {},
+          "attempts": 1005305,
+          "error_rate": 0.0,
+          "seconds": 30.001,
+          "requests_per_second": 33509.5,
+          "p50_ms": 0.5,
+          "p95_ms": 0.8,
+          "p99_ms": 1.2,
+          "backend_counts": {
+            "35935": 335102,
+            "52769": 335102,
+            "46725": 335101
+          },
+          "rss_kib": 7676,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "load",
+          "elapsed_seconds": 60.001,
+          "completed": 1067012,
+          "errors": {},
+          "attempts": 1067012,
+          "error_rate": 0.0,
+          "seconds": 30.0,
+          "requests_per_second": 35567.1,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "35935": 355671,
+            "46725": 355671,
+            "52769": 355670
+          },
+          "rss_kib": 7676,
+          "file_descriptors": 40,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "stress-16",
+      "clients": 16,
+      "requested_seconds": 30,
+      "censored_at_deadline": 15,
+      "cleanup_seconds": 0.001,
+      "completed": 1024980,
+      "errors": {},
+      "attempts": 1024980,
+      "error_rate": 0.0,
+      "seconds": 30.002,
+      "requests_per_second": 34163.3,
+      "p50_ms": 0.5,
+      "p95_ms": 0.7,
+      "p99_ms": 1.0,
+      "backend_counts": {
+        "46725": 341660,
+        "35935": 341660,
+        "52769": 341660
+      },
+      "samples": [
+        {
+          "phase": "stress-16",
+          "elapsed_seconds": 30.001,
+          "completed": 1024980,
+          "errors": {},
+          "attempts": 1024980,
+          "error_rate": 0.0,
+          "seconds": 30.001,
+          "requests_per_second": 34165.4,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "46725": 341660,
+            "35935": 341660,
+            "52769": 341660
+          },
+          "rss_kib": 7712,
+          "file_descriptors": 34,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "stress-32",
+      "clients": 32,
+      "requested_seconds": 30,
+      "censored_at_deadline": 31,
+      "cleanup_seconds": 0.001,
+      "completed": 1138764,
+      "errors": {},
+      "attempts": 1138764,
+      "error_rate": 0.0,
+      "seconds": 30.002,
+      "requests_per_second": 37955.7,
+      "p50_ms": 0.8,
+      "p95_ms": 1.2,
+      "p99_ms": 1.9,
+      "backend_counts": {
+        "46725": 379588,
+        "35935": 379588,
+        "52769": 379588
+      },
+      "samples": [
+        {
+          "phase": "stress-32",
+          "elapsed_seconds": 30.001,
+          "completed": 1138764,
+          "errors": {},
+          "attempts": 1138764,
+          "error_rate": 0.0,
+          "seconds": 30.001,
+          "requests_per_second": 37957.9,
+          "p50_ms": 0.8,
+          "p95_ms": 1.2,
+          "p99_ms": 1.9,
+          "backend_counts": {
+            "46725": 379588,
+            "35935": 379588,
+            "52769": 379588
+          },
+          "rss_kib": 8728,
+          "file_descriptors": 54,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "stress-64",
+      "clients": 64,
+      "requested_seconds": 30,
+      "censored_at_deadline": 64,
+      "cleanup_seconds": 0.001,
+      "completed": 1074221,
+      "errors": {
+        "http_503": 15587
+      },
+      "attempts": 1089808,
+      "error_rate": 0.014302519342856724,
+      "seconds": 30.003,
+      "requests_per_second": 35803.2,
+      "p50_ms": 1.5,
+      "p95_ms": 2.6,
+      "p99_ms": 5.0,
+      "backend_counts": {
+        "52769": 358073,
+        "35935": 358075,
+        "46725": 358073
+      },
+      "samples": [
+        {
+          "phase": "stress-64",
+          "elapsed_seconds": 30.002,
+          "completed": 1074221,
+          "errors": {
+            "http_503": 15587
+          },
+          "attempts": 1089808,
+          "error_rate": 0.014302519342856724,
+          "seconds": 30.002,
+          "requests_per_second": 35805.3,
+          "p50_ms": 1.5,
+          "p95_ms": 2.6,
+          "p99_ms": 5.0,
+          "backend_counts": {
+            "52769": 358073,
+            "35935": 358075,
+            "46725": 358073
+          },
+          "rss_kib": 10748,
+          "file_descriptors": 56,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "stress-128",
+      "clients": 128,
+      "requested_seconds": 30,
+      "censored_at_deadline": 128,
+      "cleanup_seconds": 0.002,
+      "completed": 864299,
+      "errors": {
+        "http_503": 67156
+      },
+      "attempts": 931455,
+      "error_rate": 0.07209795427583726,
+      "seconds": 30.005,
+      "requests_per_second": 28805.3,
+      "p50_ms": 2.7,
+      "p95_ms": 8.1,
+      "p99_ms": 11.4,
+      "backend_counts": {
+        "35935": 288100,
+        "52769": 288100,
+        "46725": 288099
+      },
+      "samples": [
+        {
+          "phase": "stress-128",
+          "elapsed_seconds": 30.003,
+          "completed": 864299,
+          "errors": {
+            "http_503": 67156
+          },
+          "attempts": 931455,
+          "error_rate": 0.07209795427583726,
+          "seconds": 30.003,
+          "requests_per_second": 28807.4,
+          "p50_ms": 2.7,
+          "p95_ms": 8.1,
+          "p99_ms": 11.4,
+          "backend_counts": {
+            "35935": 288100,
+            "52769": 288100,
+            "46725": 288099
+          },
+          "rss_kib": 13240,
+          "file_descriptors": 141,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "stress-256",
+      "clients": 256,
+      "requested_seconds": 30,
+      "censored_at_deadline": 188,
+      "cleanup_seconds": 0.007,
+      "completed": 458155,
+      "errors": {
+        "http_503": 122215
+      },
+      "attempts": 580370,
+      "error_rate": 0.21058118097076003,
+      "seconds": 30.006,
+      "requests_per_second": 15268.5,
+      "p50_ms": 7.1,
+      "p95_ms": 21.4,
+      "p99_ms": 26.3,
+      "backend_counts": {
+        "46725": 152718,
+        "35935": 152718,
+        "52769": 152719
+      },
+      "samples": [
+        {
+          "phase": "stress-256",
+          "elapsed_seconds": 30.004,
+          "completed": 458155,
+          "errors": {
+            "http_503": 122215
+          },
+          "attempts": 580370,
+          "error_rate": 0.21058118097076003,
+          "seconds": 30.004,
+          "requests_per_second": 15269.7,
+          "p50_ms": 7.1,
+          "p95_ms": 21.4,
+          "p99_ms": 26.3,
+          "backend_counts": {
+            "46725": 152718,
+            "35935": 152718,
+            "52769": 152719
+          },
+          "rss_kib": 17576,
+          "file_descriptors": 165,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "recovery",
+      "clients": 16,
+      "requested_seconds": 60,
+      "censored_at_deadline": 16,
+      "cleanup_seconds": 0.001,
+      "completed": 2089912,
+      "errors": {},
+      "attempts": 2089912,
+      "error_rate": 0.0,
+      "seconds": 60.002,
+      "requests_per_second": 34830.6,
+      "p50_ms": 0.5,
+      "p95_ms": 0.7,
+      "p99_ms": 1.0,
+      "backend_counts": {
+        "52769": 696638,
+        "35935": 696637,
+        "46725": 696637
+      },
+      "samples": [
+        {
+          "phase": "recovery",
+          "elapsed_seconds": 30.001,
+          "completed": 1042436,
+          "errors": {},
+          "attempts": 1042436,
+          "error_rate": 0.0,
+          "seconds": 30.001,
+          "requests_per_second": 34747.0,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "52769": 347479,
+            "35935": 347478,
+            "46725": 347479
+          },
+          "rss_kib": 17532,
+          "file_descriptors": 50,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "recovery",
+          "elapsed_seconds": 60.0,
+          "completed": 1047476,
+          "errors": {},
+          "attempts": 1047476,
+          "error_rate": 0.0,
+          "seconds": 30.0,
+          "requests_per_second": 34916.3,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "35935": 349159,
+            "52769": 349159,
+            "46725": 349158
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 40,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    },
+    {
+      "name": "soak",
+      "clients": 16,
+      "requested_seconds": 180,
+      "censored_at_deadline": 16,
+      "cleanup_seconds": 0.001,
+      "completed": 6800493,
+      "errors": {},
+      "attempts": 6800493,
+      "error_rate": 0.0,
+      "seconds": 180.004,
+      "requests_per_second": 37779.7,
+      "p50_ms": 0.4,
+      "p95_ms": 0.7,
+      "p99_ms": 0.9,
+      "backend_counts": {
+        "35935": 2266831,
+        "52769": 2266831,
+        "46725": 2266831
+      },
+      "samples": [
+        {
+          "phase": "soak",
+          "elapsed_seconds": 30.001,
+          "completed": 1057370,
+          "errors": {},
+          "attempts": 1057370,
+          "error_rate": 0.0,
+          "seconds": 30.001,
+          "requests_per_second": 35245.1,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 0.9,
+          "backend_counts": {
+            "35935": 352457,
+            "52769": 352457,
+            "46725": 352456
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "soak",
+          "elapsed_seconds": 60.003,
+          "completed": 1048000,
+          "errors": {},
+          "attempts": 1048000,
+          "error_rate": 0.0,
+          "seconds": 30.002,
+          "requests_per_second": 34930.8,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "46725": 349334,
+            "35935": 349333,
+            "52769": 349333
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "soak",
+          "elapsed_seconds": 90.005,
+          "completed": 1040339,
+          "errors": {},
+          "attempts": 1040339,
+          "error_rate": 0.0,
+          "seconds": 30.002,
+          "requests_per_second": 34675.2,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "35935": 346780,
+            "52769": 346780,
+            "46725": 346779
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "soak",
+          "elapsed_seconds": 120.008,
+          "completed": 1061981,
+          "errors": {},
+          "attempts": 1061981,
+          "error_rate": 0.0,
+          "seconds": 30.003,
+          "requests_per_second": 35396.0,
+          "p50_ms": 0.5,
+          "p95_ms": 0.7,
+          "p99_ms": 1.0,
+          "backend_counts": {
+            "46725": 353994,
+            "35935": 353994,
+            "52769": 353993
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "soak",
+          "elapsed_seconds": 150.011,
+          "completed": 1302137,
+          "errors": {},
+          "attempts": 1302137,
+          "error_rate": 0.0,
+          "seconds": 30.003,
+          "requests_per_second": 43400.0,
+          "p50_ms": 0.4,
+          "p95_ms": 0.6,
+          "p99_ms": 0.8,
+          "backend_counts": {
+            "52769": 434046,
+            "46725": 434045,
+            "35935": 434046
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        },
+        {
+          "phase": "soak",
+          "elapsed_seconds": 180.0,
+          "completed": 1290666,
+          "errors": {},
+          "attempts": 1290666,
+          "error_rate": 0.0,
+          "seconds": 29.989,
+          "requests_per_second": 43037.5,
+          "p50_ms": 0.4,
+          "p95_ms": 0.6,
+          "p99_ms": 0.8,
+          "backend_counts": {
+            "46725": 430223,
+            "52769": 430222,
+            "35935": 430221
+          },
+          "rss_kib": 17540,
+          "file_descriptors": 39,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ]
+    }
+  ],
+  "passed": true,
+  "pid": 800,
+  "initial_resources": {
+    "rss_kib": 6552,
+    "file_descriptors": 12
+  },
+  "final_resources": {
+    "rss_kib": 17540,
+    "file_descriptors": 28
+  },
+  "failures": []
+}

@@ -2,6 +2,14 @@
 
 RustBalancer is a Rust Edition 2024 TCP load balancer and HTTP reverse proxy. TCP mode forwards byte streams to an ordered pool. HTTP mode selects an upstream by host and path and streams requests and responses. See [project status](PROJECT_STATUS.md) for the development roadmap and verification results.
 
+Source: [GitHub](https://github.com/tabrizimoeen/rustbalancer) ·
+[GitLab](https://gitlab.com/tabrizimoeen/rustbalancer).
+
+The [completed local test report](benches/results/20261206-183519-883781Z/REPORT.html)
+and its [text summary](benches/results/20261206-183519-883781Z/SUMMARY.txt)
+include HTTP stress/recovery, a three-minute Soak and all six TCP algorithms.
+Download the HTML file and open it in a browser to use its charts.
+
 ## Run the Docker Compose demo
 
 ```sh
@@ -177,6 +185,12 @@ To test route reload, edit `[[routes]]` in the configuration file used by the ru
 For Prometheus, set the target to the local management address and `metrics_path: /_rustbalancer/metrics`. Configure `authorization.credentials_file` with a secret file containing the management token. These metrics describe the HTTP proxy process. Management traffic is excluded and TCP-mode counters remain in the separate TCP process.
 
 ## Verify
+
+For repeatable Load, Stress, 30-minute Soak and per-algorithm TCP benchmarks,
+see the [independent performance testing guide](docs/performance-testing.md).
+On Windows/WSL run `.\tools\test-performance.ps1 -Suite all -SoakMinutes 30`;
+on Linux run `python3 tools/run_performance.py --suite all --soak-minutes 30`.
+Each run saves a dated result directory and a readable summary.
 
 The [verification workflow](.github/workflows/verify.yml) runs the Rust quality gates
 on Linux and Windows for pushes and pull requests. It also checks the dashboard

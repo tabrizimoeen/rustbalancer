@@ -1,0 +1,79 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +stable fmt --all -- --check
+      - name: Check workspace
+        run: cargo +stable check --locked --workspace --all-targets
+      - name: Strict Clippy
+        run: cargo +stable clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Test workspace
+        run: cargo +stable test --locked --workspace --all-features
+      - name: Build release
+        run: cargo +stable build --locked --workspace --release
+      - name: Check dashboard JavaScript
+        run: node --check dashboard/dashboard.js
+      - name: Exercise release HTTP proxy
+        run: python tools/compare_http.py --targets rustbalancer --requests 1000 --clients 16 --repeats 1 --warmup 100 --output target/ci-http-smoke.json
+
+  docker:
+    name: Docker Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: rustbalancer-ci
+      RUSTBALANCER_PORT: "19080"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose
+        run: docker compose config --quiet
+      - name: Build and start demo
+        run: docker compose up --build --wait --wait-timeout 90
+      - name: Verify all three backends
+        shell: bash
+        run: |
+          python - <<'PY'
+          import urllib.request
+
+          expected = {"9081", "9082", "9083"}
+          seen = set()
+          for _ in range(30):
+              with urllib.request.urlopen("http://127.0.0.1:19080/", timeout=5) as response:
+                  label = response.headers.get("X-Backend")
+                  if response.status != 200 or label not in expected:
+                      raise SystemExit(f"Unexpected response: {response.status}, {label}")
+                  if response.read() != f"Backend {label}\n".encode():
+                      raise SystemExit("Unexpected backend body")
+                  seen.add(label)
+          if seen != expected:
+              raise SystemExit(f"Missing backends: {expected - seen}")
+          print("Verified all three backends through Docker Compose")
+          PY
+      - name: Show container status and logs
+        if: always()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 100
+      - name: Stop demo
+        if: always()
+        run: docker compose down --timeout 15

@@ -124,8 +124,24 @@ def running(command, directory, name, env=None):
                     process.wait()
 
 
+def network_state():
+    """Best-effort Linux diagnostics; never change host network settings."""
+    result = {}
+    for name in ("nf_conntrack_count", "nf_conntrack_max"):
+        try:
+            result[name] = int(Path(f"/proc/sys/net/netfilter/{name}").read_text())
+        except (OSError, ValueError):
+            result[name] = None
+    try:
+        result["network_namespace"] = os.readlink("/proc/self/ns/net")
+    except OSError:
+        result["network_namespace"] = None
+    return result
+
+
 def wait_ready(process, ports):
     deadline = time.monotonic() + 6
+    last_error = None
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(f"process exited with code {process.returncode}")
@@ -141,9 +157,11 @@ def wait_ready(process, ports):
                 finally:
                     connection.close()
             return
-        except (OSError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException) as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
             time.sleep(0.025)
-    raise RuntimeError(f"readiness deadline on ports {ports}")
+    raise RuntimeError(f"readiness deadline on ports {ports}; last probe: {last_error}; "
+                       f"network: {network_state()}")
 
 
 async def read_response(reader, payload):

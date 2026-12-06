@@ -1,0 +1,28 @@
+RustBalancer performance results
+
+HTTP suite: PASS
+Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43
+Phase             Seconds    Success       Errors       RPS    p95 ms    p99 ms
+warmup                5.0     157663          0   31517.0       0.9       1.7
+load                 60.0    2072317          0   34537.3       0.7       1.1
+stress-16            30.0    1024980          0   34163.3       0.7       1.0
+stress-32            30.0    1138764          0   37955.7       1.2       1.9
+stress-64            30.0    1074221      15587   35803.2       2.6       5.0
+stress-128           30.0     864299      67156   28805.3       8.1      11.4
+stress-256           30.0     458155     122215   15268.5      21.4      26.3
+recovery             60.0    2089912          0   34830.6       0.7       1.0
+soak                180.0    6800493          0   37779.7       0.7       0.9
+  Soak RSS KiB first/last: 17540 / 17540; FD first/last: 44 / 39
+
+TCP algorithms: PASS
+Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43
+Algorithm                         Median conn/s    p95 ms    p99 ms
+round_robin                              5983.8       6.1       9.1
+smooth_weighted_round_robin              5389.7       6.6       9.6
+least_connections                        5124.6       7.2      11.7
+weighted_least_connections               5254.7       7.0      11.2
+ip_hash                                  5390.7       7.0      10.2
+consistent_hash                          5401.4       5.9       9.2
+
+Shared-host loopback measurements; not production capacity or an algorithm ranking.
+Inspect raw JSON for settings, repetitions, backend counts and deadline-censored requests.

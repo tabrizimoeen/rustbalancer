@@ -20,6 +20,38 @@ The sample starts the HTTP proxy and three small HTTP/1.1 fixtures. The fixtures
 
 The multi-stage image builds the locked Release binary and runs as UID/GID 65532. Compose drops capabilities, uses read-only filesystems and reserves 15 seconds for shutdown, including the configured 10-second proxy drain. The sample's bind to all container interfaces allows Docker port forwarding. The host publication binds only to `127.0.0.1`.
 
+### Build download failures
+
+Cargo `transfer too slow` or TLS EOF warnings alongside stalled Debian
+`InRelease` downloads indicate network trouble during the image build. The log
+alone does not identify whether the cause is DNS, a proxy, VPN, or the upstream
+service. Docker builds use their own network and Cargo cache; a successful WSL
+build does not establish that Docker can download the same dependencies.
+
+The Dockerfile requires BuildKit (used by current Docker Compose). It retains
+Cargo downloads in cache mounts, disables Cargo HTTP/2 multiplexing by default,
+and sets a 120-second HTTP timeout with five retries. These are build arguments,
+so they can be overridden without changing host Cargo settings. Debian downloads
+use three retries and 30-second connection/data timeouts; an incomplete package
+index update fails the build. TLS and package signature verification stay enabled.
+See the [Cargo network settings](https://doc.rust-lang.org/cargo/reference/config.html#http)
+and [Docker cache documentation](https://docs.docker.com/build/cache/optimize/#use-cache-mounts).
+
+Stop a build still retrying the old Dockerfile, then retry from the repository root:
+
+```sh
+docker compose --progress plain build proxy
+docker compose up --wait
+```
+
+Retain the build cache when retrying. For an unusually slow connection, override
+the Cargo timeout with `docker compose build --build-arg CARGO_HTTP_TIMEOUT=300 proxy`.
+Retries cannot repair a blocked connection. If both download steps still fail,
+check Docker Desktop's proxy/VPN and DNS connectivity to `index.crates.io`,
+`static.crates.io`, and `deb.debian.org`. Configure any required proxy for Docker
+Desktop/builds as well as the host shell. Enable Ubuntu integration in Docker
+Desktop if the `docker` command is unavailable inside WSL.
+
 ## Develop on Windows with WSL
 
 Run the verification and build commands inside the Ubuntu shell when using WSL.

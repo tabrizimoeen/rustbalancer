@@ -99,6 +99,114 @@ verification is a separate target and is not a prerequisite for this WSL workflo
 
 Local command logs are under `target/verification/` (ignored by Git).
 
+## Performance suite follow-up (2026-12-06)
+
+- Added independent duration-based HTTP Load, stepped Stress with Recovery, and
+  Soak tools, plus fresh-connection benchmarks for all six TCP algorithms.
+- Added a one-command Python runner and Windows/WSL PowerShell wrapper with dated
+  result directories, readable summaries, configurable repetitions/weights and
+  a separate short smoke mode. See [the guide](docs/performance-testing.md) and
+  [ADR 0008](docs/adr/0008-endurance-and-algorithm-benchmarks.md).
+- On Ubuntu WSL with Rust 1.100.1, formatting, locked workspace/all-targets check,
+  strict all-features Clippy, all 44 Rust tests and the locked workspace release
+  build passed. Logs: `target/verification/performance-*.log`.
+- Seven Python harness tests passed, including corrupted responses, overload,
+  process death, interval-level acceptance and bounded latency accounting.
+  Short end-to-end HTTP and six-algorithm smoke runs passed. PowerShell syntax
+  parsing and Python compilation checks passed.
+- The requested full run is in progress: Load and stepped Stress have completed,
+  Recovery returned to zero errors, and a continuous 1,800-second Soak is running.
+  Its current JSON/JSONL files are `benches/results/2026-12-06-endurance.*`.
+  Full algorithm measurements will run after Soak to avoid competing workloads.
+- No Rust source or Cargo manifests changed in this follow-up, so the committed
+  Graphify graph does not require regeneration.
+
+## TCP benchmark readiness investigation (2026-12-06)
+
+- Reproduced the user's TCP readiness failure after the first three algorithm
+  runs. Linux conntrack occupancy reached 262,143 of 262,144 entries; kernel
+  messages confirmed `nf_conntrack: table full, dropping packet`. A subsequent
+  run timed out preparing the Python fixture itself, before launching a proxy.
+  Failed reports remain under `benches/results/20261206-152737-344971Z/`,
+  `20261206-153239-576841Z/` and `20261206-153419-135236Z/`.
+- Added optional WSL `-IsolatedNetwork` execution using a temporary network
+  namespace and privilege drop to the regular user. Host network settings and
+  conntrack limits are unchanged. Added Linux network diagnostics to reports,
+  last-probe errors to readiness failures, and persistent TCP child logs.
+- Nine Python harness tests passed, including readiness timeout diagnostics and
+  child-log retention. PowerShell parsing and Bash syntax checks passed. The
+  namespace bootstrap was confirmed to execute its command as UID 1000.
+- Full isolated TCP benchmark passed under
+  `benches/results/20261206-153539-176071Z/`: six algorithms, three repeats,
+  20-second measurements and 3-second warmups with 32 clients/source IPs.
+  All 18 runs completed, validating 1,896,905 measured responses with zero
+  completed errors; 468 requests unfinished at measurement deadlines were
+  separately censored. Conntrack occupancy in that namespace stayed at zero
+  when inspected. These remain local loopback measurements.
+- The actual PowerShell isolation path passed formatting, locked workspace
+  check, strict all-features Clippy, all 44 Rust tests and the workspace release
+  build. Logs are under `benches/results/20261206-154738-004632Z/`.
+- Additional Python runs exposed a separate timing-sensitive corruption test:
+  its 150ms measurement could expire before observing the injected response,
+  including in an isolated namespace. Increased only that test's duration to
+  2 seconds; its corruption/error assertions and workload acceptance criteria
+  are unchanged. All nine Python tests passed after this change in the isolated
+  namespace.
+- The actual PowerShell `-Suite all -Smoke -Verify -IsolatedNetwork` invocation
+  completed with exit code zero; both HTTP and TCP smoke workloads passed.
+- This follow-up reruns HTTP endurance only in smoke mode. The older standalone
+  `2026-12-06-endurance.json` remains incomplete (no completed Soak result), so
+  it does not establish a completed long-duration HTTP suite.
+- No Rust source or Cargo manifests changed; Graphify regeneration is not needed.
+
+## HTML performance report (2026-12-06)
+
+- Created the offline Persian report at
+  `benches/results/20261206-153539-176071Z/REPORT.html`, using the completed
+  18-run TCP benchmark and the separately labeled HTTP smoke/quality-gate run
+  `20261206-154738-004632Z`. It explicitly leaves long Soak unverified.
+- Added `tools/performance_html.py` to regenerate the standalone report, with
+  throughput/p95/p99 selection, backend-share charts, HTTP error-rate charts,
+  detailed tables, embedded JSON download and browser printing.
+- Verified embedded totals against JSON (1,896,905 successful measured TCP
+  responses), all four SVG charts, no external asset dependencies, and the
+  smoke-only label. Rendered and visually inspected the report in headless
+  Chrome; its throughput-to-p99 selector check passed in the browser.
+- No Rust code or manifests changed in this reporting-only follow-up.
+
+## Completed user performance run (2026-12-06)
+
+- User run `benches/results/20261206-183519-883781Z/` completed with overall
+  PASS: all Rust gates, HTTP Load/Stress/Recovery, 180-second Soak and all
+  18 TCP benchmark measurements. HTTP recovery and Soak had zero errors;
+  Soak first/last RSS was 17,540/17,540 KiB, and FD counts were 44/39.
+- Windows System events showed Modern Standby from 22:13:06 to 22:42:10
+  Tehran time during this run. Wall-clock duration includes that interruption;
+  repeat uninterrupted before treating benchmark differences as significant.
+- Created and visually inspected `REPORT.html` in that run directory. Updated
+  the generator to show the actual Soak duration and distinguish same-run HTTP
+  data from a separate smoke run. Confirmed the new report contains the
+  180-second Soak label and no smoke-only or fixed 3-second label.
+- HTML generation remains an explicit separate command; the performance runner
+  currently creates JSON, logs and SUMMARY.txt automatically.
+
+## GitHub publication preparation (2026-12-06)
+
+- Created the public repository `https://github.com/tabrizimoeen/rustbalancer`
+  on the user's requested account. GitLab remains the existing origin.
+- Prepared the current source, CI workflow, performance tooling and two selected
+  completed benchmark reports for publication. IDE state, transient logs,
+  screenshots and incomplete/generated runs remain ignored locally.
+- The unchanged Rust sources previously passed all workspace gates in
+  `benches/results/20261206-183519-883781Z/`. No Rust code or Cargo manifests
+  changed in this publication-preparation step.
+- Re-ran all nine Python harness tests successfully and passed the staged
+  whitespace check. Scanned 324 historical Git blobs for GitHub/GitLab token
+  and private-key signatures; no matches were found.
+- Sending the Git history requires GitHub authentication for local Git; the
+  GitHub connector account is connected, but Git Credential Manager has no
+  stored GitHub account yet.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.

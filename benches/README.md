@@ -1,5 +1,35 @@
 # Benchmarks
 
+## Run the complete suite yourself
+
+See [the step-by-step performance guide](../docs/performance-testing.md) for
+Windows/WSL and Linux commands, acceptance criteria, and report interpretation.
+From PowerShell at the repository root:
+
+```powershell
+.\tools\test-performance.ps1 -Suite all -SoakMinutes 30 -Verify
+.\tools\test-performance.ps1 -Suite algorithms -Repeats 3
+```
+
+From Linux or inside Ubuntu WSL:
+
+```sh
+python3 tools/run_performance.py --suite all --soak-minutes 30 --verify
+python3 tools/run_performance.py --suite algorithms --repeats 3
+```
+
+Each invocation builds the release binary and creates a new dated directory under
+`benches/results/` with `SUMMARY.txt`, logs, machine-readable results and an exit
+status. `--skip-build` reuses an existing binary. `--smoke` only verifies the
+harness with short durations; it is not evidence of endurance or capacity.
+
+The three HTTP scenarios and the six TCP algorithm benchmarks run sequentially.
+HTTP currently supports Round Robin only. Algorithm benchmarks use TCP mode, a
+fresh connection for every request, 32 loopback source IPs, three repetitions,
+and equal backend weights by default. Use `--weights 5 2 1` for a separate weighted
+scenario. Weighted least-connections shares depend on live occupancy; they need
+not match the configured weights in a short-connection workload.
+
 ## Criterion microbenchmark
 
 ```sh
