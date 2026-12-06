@@ -2,6 +2,15 @@
 
 RustBalancer is a Rust Edition 2024 TCP load balancer and HTTP reverse proxy. TCP mode forwards byte streams to an ordered pool. HTTP mode selects an upstream by host and path and streams requests and responses. See [project status](PROJECT_STATUS.md) for the development roadmap and verification results.
 
+## Run the Docker Compose demo
+
+```sh
+docker compose up --build --wait
+curl -fsS http://127.0.0.1:9080/
+```
+
+The demo starts the proxy and three labeled HTTP backends. See [deployment](docs/deployment.md) for configuration and shutdown, and [benchmarks](benches/README.md) for Criterion and the comparative HTTP load tool.
+
 ## Run the example
 
 From the project root, start an upstream in each of three terminals. These are Python HTTP servers for the demo. RustBalancer forwards their TCP streams.
@@ -168,6 +177,13 @@ To test route reload, edit `[[routes]]` in the configuration file used by the ru
 For Prometheus, set the target to the local management address and `metrics_path: /_rustbalancer/metrics`. Configure `authorization.credentials_file` with a secret file containing the management token. These metrics describe the HTTP proxy process. Management traffic is excluded and TCP-mode counters remain in the separate TCP process.
 
 ## Verify
+
+The [verification workflow](.github/workflows/verify.yml) runs the Rust quality gates
+on Linux and Windows for pushes and pull requests. It also checks the dashboard
+JavaScript and exercises the release HTTP proxy against three local backends. A
+separate Linux job builds and starts the Docker Compose demo, validates responses
+from all three backends, and removes its containers. These smoke tests do not
+replace staging validation with the intended production workload.
 
 ```sh
 cargo fmt --all -- --check
