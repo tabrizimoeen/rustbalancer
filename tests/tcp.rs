@@ -21,9 +21,20 @@ struct Proxy {
 
 impl Proxy {
     async fn start(backends: &[SocketAddr], limit: usize, session_ms: u64, drain_ms: u64) -> Self {
+        Self::start_with(backends, limit, session_ms, drain_ms, "").await
+    }
+
+    async fn start_with(
+        backends: &[SocketAddr],
+        limit: usize,
+        session_ms: u64,
+        drain_ms: u64,
+        health: &str,
+    ) -> Self {
         let mut text = format!(
             "[tcp]\nlisten = '127.0.0.1:0'\nmax_connections = {limit}\nconnect_timeout_ms = 250\nsession_timeout_ms = {session_ms}\ndrain_timeout_ms = {drain_ms}\n"
         );
+        text.push_str(health);
         for (index, address) in backends.iter().enumerate() {
             text.push_str(&format!(
                 "[[backends]]\nname = 'b{index}'\naddress = '{address}'\n"
@@ -217,4 +228,90 @@ async fn drain_deadline_cancels_stuck_sessions_and_releases_accounting() {
     assert_eq!(stats.active(), 0);
     assert!(read_to_end(&mut client).await.is_empty());
     assert!(read_to_end(&mut upstream).await.is_empty());
+}
+
+#[tokio::test]
+async fn passive_circuit_skips_a_backend_after_the_threshold() {
+    let offline = TcpSocket::new_v4().unwrap();
+    offline.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let healthy = backend().await;
+    let proxy = Proxy::start_with(
+        &[offline.local_addr().unwrap(), healthy.local_addr().unwrap()],
+        4,
+        10_000,
+        500,
+        "[health]\nactive = false\npassive_failures = 1\ncooldown_ms = 60000\n",
+    )
+    .await;
+    for _ in 0..4 {
+        let client = proxy.connect().await;
+        let mut upstream = accept(&healthy).await;
+        drop(client);
+        assert!(read_to_end(&mut upstream).await.is_empty());
+    }
+    assert_eq!(proxy.stats.connect_failures(), 1);
+    proxy.stop().await;
+}
+
+#[tokio::test]
+async fn active_probe_skips_and_then_restores_a_backend() {
+    let offline = TcpSocket::new_v4().unwrap();
+    offline.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let address = offline.local_addr().unwrap();
+    let healthy = backend().await;
+    let proxy = Proxy::start_with(
+        &[address, healthy.local_addr().unwrap()],
+        4, 10_000, 500,
+        "[health]\ninterval_ms = 200\nprobe_timeout_ms = 100\nactive_failures = 1\ncooldown_ms = 60000\n",
+    ).await;
+    // The healthy probe is staggered after the refused probe to the first address.
+    let mut probe = accept(&healthy).await;
+    assert!(read_to_end(&mut probe).await.is_empty());
+    let restored = offline.listen(16).unwrap();
+    let mut client = proxy.connect().await;
+    client.write_all(b"first").await.unwrap();
+    client.shutdown().await.unwrap();
+    assert_eq!(accept_payload(&healthy).await, b"first");
+    assert_eq!(proxy.stats.connect_failures(), 0);
+    assert!(
+        timeout(Duration::from_millis(100), restored.accept())
+            .await
+            .is_err()
+    );
+    proxy.stop().await;
+
+    // A separate pool with a short cooldown verifies background recovery before any client dials.
+    let offline = TcpSocket::new_v4().unwrap();
+    offline.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let proxy = Proxy::start_with(
+        &[offline.local_addr().unwrap(), healthy.local_addr().unwrap()],
+        4, 10_000, 500,
+        "[health]\ninterval_ms = 200\nprobe_timeout_ms = 100\nactive_failures = 1\ncooldown_ms = 250\n",
+    ).await;
+    let mut probe = accept(&healthy).await;
+    assert!(read_to_end(&mut probe).await.is_empty());
+    let restored = offline.listen(16).unwrap();
+    let mut recovery_probe = accept(&restored).await;
+    assert!(read_to_end(&mut recovery_probe).await.is_empty());
+    let mut client = proxy.connect().await;
+    client.write_all(b"recovered").await.unwrap();
+    client.shutdown().await.unwrap();
+    assert_eq!(accept_payload(&restored).await, b"recovered");
+    assert_eq!(proxy.stats.connect_failures(), 0);
+    proxy.stop().await;
+}
+
+// Active health probes open and close a stream without application data.
+async fn accept_payload(listener: &TcpListener) -> Vec<u8> {
+    timeout(WAIT, async {
+        loop {
+            let mut upstream = listener.accept().await.unwrap().0;
+            let data = read_to_end(&mut upstream).await;
+            if !data.is_empty() {
+                return data;
+            }
+        }
+    })
+    .await
+    .unwrap()
 }

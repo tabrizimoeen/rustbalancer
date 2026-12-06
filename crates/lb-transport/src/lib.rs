@@ -10,6 +10,7 @@ use std::{
 
 use lb_balancing::{Balancer, Selection};
 use lb_config::{Config, TcpConfig};
+use lb_health::{BackendHealth, Observation, Policy};
 use thiserror::Error;
 use tokio::{
     io::copy_bidirectional,
@@ -31,7 +32,7 @@ pub enum ServerError {
 
 #[derive(Debug, Error)]
 enum SessionError {
-    #[error("all upstream connections failed")]
+    #[error("no eligible upstream connection succeeded")]
     NoUpstream,
     #[error("TCP forwarding failed: {0}")]
     Forward(#[from] io::Error),
@@ -77,6 +78,7 @@ pub struct TcpServer {
     config: TcpConfig,
     balancer: Arc<Balancer>,
     stats: Arc<ConnectionStats>,
+    health: Option<Arc<[BackendHealth]>>,
 }
 
 impl TcpServer {
@@ -89,11 +91,25 @@ impl TcpServer {
                     address: config.listen,
                     source,
                 })?;
+        let health = config.health.map(|settings| {
+            registry
+                .entries()
+                .iter()
+                .map(|_| {
+                    BackendHealth::new(Policy {
+                        cooldown: settings.cooldown,
+                        active_failures: settings.active_failures,
+                        passive_failures: settings.passive_failures,
+                    })
+                })
+                .collect()
+        });
         Ok(Self {
             listener,
             config,
             balancer: Arc::new(Balancer::new(registry, config.algorithm)),
             stats: Arc::default(),
+            health,
         })
     }
 
@@ -111,7 +127,29 @@ impl TcpServer {
             config,
             balancer,
             stats,
+            health,
         } = self;
+        let mut probes = JoinSet::new();
+        if let (Some(settings), Some(health)) =
+            (config.health.filter(|settings| settings.active), &health)
+        {
+            let start = Instant::now();
+            let step = settings.interval / health.len() as u32;
+            for (index, backend) in balancer.backends().iter().enumerate() {
+                let address = backend.address();
+                let health = Arc::clone(health);
+                probes.spawn(async move {
+                    health[index]
+                        .monitor(
+                            address,
+                            start + step * index as u32,
+                            settings.interval,
+                            settings.probe_timeout,
+                        )
+                        .await;
+                });
+            }
+        }
         let mut sessions = JoinSet::new();
         tokio::pin!(shutdown);
 
@@ -119,16 +157,20 @@ impl TcpServer {
             tokio::select! {
                 biased;
                 () = &mut shutdown => break Ok(()),
+                Some(result) = probes.join_next(), if !probes.is_empty() => report_join(result),
                 Some(result) = sessions.join_next(), if !sessions.is_empty() => report_join(result),
                 result = listener.accept(), if sessions.len() < config.max_connections() => {
                     match result {
                         Ok((client, peer)) => {
                             // Assign the starting slot in accept order, including under task reordering.
-                            let selection = balancer.select();
+                            let selection = balancer.select(peer.ip(), |index| {
+                                health.as_ref().is_none_or(|health| health[index].eligible())
+                            });
+                            let health = health.clone();
                             let admission = stats.admit();
                             let deadline = Instant::now() + config.session_timeout;
                             sessions.spawn(async move {
-                                let result = timeout_at(deadline, forward(client, config, selection, &admission.0)).await;
+                                let result = timeout_at(deadline, forward(client, config, selection, health.as_deref(), &admission.0)).await;
                                 match result {
                                     Ok(Ok((sent, received))) => tracing::debug!(%peer, sent, received, "TCP session closed"),
                                     Ok(Err(error)) => tracing::debug!(%peer, %error, "TCP session failed"),
@@ -146,6 +188,7 @@ impl TcpServer {
         };
 
         drop(listener);
+        probes.shutdown().await;
         if !sessions.is_empty() {
             tracing::info!(sessions = sessions.len(), "draining TCP sessions");
             let drained = timeout(config.drain_timeout, async {
@@ -183,15 +226,32 @@ async fn forward(
     mut client: TcpStream,
     config: TcpConfig,
     selection: Selection,
+    health: Option<&[BackendHealth]>,
     stats: &ConnectionStats,
 ) -> Result<(u64, u64), SessionError> {
-    for backend in selection.candidates() {
-        let mut upstream = match timeout(
+    for (index, backend) in selection.candidates() {
+        let attempt = match health {
+            Some(health) => match health[index].begin(Observation::Passive) {
+                Some(attempt) => Some(attempt),
+                None => continue,
+            },
+            None => None,
+        };
+        let _connection = backend.track_connection();
+        let dial = timeout(
             config.connect_timeout,
             TcpStream::connect(backend.address()),
         )
-        .await
-        {
+        .await;
+        let success = matches!(dial, Ok(Ok(_)));
+        if attempt.is_some_and(|attempt| attempt.finish(success)) {
+            tracing::info!(
+                backend = backend.name(),
+                healthy = success,
+                "upstream circuit changed by client dial"
+            );
+        }
+        let mut upstream = match dial {
             Ok(Ok(upstream)) => upstream,
             failure => {
                 stats.connect_failures.fetch_add(1, Ordering::Relaxed);
@@ -199,7 +259,6 @@ async fn forward(
                 continue;
             }
         };
-        let _connection = backend.track_connection();
         return Ok(copy_bidirectional(&mut client, &mut upstream).await?);
     }
     Err(SessionError::NoUpstream)

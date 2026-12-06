@@ -1,0 +1,21 @@
+[http]
+listen = "127.0.0.1:9443"
+
+[tls]
+certificate_file = "local-tls/cert.pem"
+private_key_file = "local-tls/key.pem"
+handshake_timeout_ms = 5000
+max_handshakes = 32
+
+[rate_limit]
+requests_per_second = 100
+burst = 200
+
+# Optional. Set RUSTBALANCER_ADMIN_TOKEN before enabling.
+# [admin]
+# token_env = "RUSTBALANCER_ADMIN_TOKEN"
+
+[[routes]]
+path_prefix = "/"
+upstream = "127.0.0.1:9082"
+protocol = "http1"

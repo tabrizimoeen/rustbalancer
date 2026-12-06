@@ -1,0 +1,21 @@
+[http]
+listen = "127.0.0.1:9080"
+max_connections = 256
+max_in_flight = 512
+connect_timeout_ms = 1000
+request_timeout_ms = 30000
+header_timeout_ms = 5000
+idle_timeout_ms = 30000
+drain_timeout_ms = 10000
+tunnel_timeout_ms = 300000
+
+[[routes]]
+host = "api.local"
+path_prefix = "/api"
+upstream = "127.0.0.1:9081"
+protocol = "http1"
+
+[[routes]]
+path_prefix = "/"
+upstream = "127.0.0.1:9082"
+protocol = "http1"

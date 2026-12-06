@@ -1,6 +1,6 @@
 [package]
 name = "load-balancer"
-description = "RustBalancer TCP load balancer"
+description = "RustBalancer TCP load balancer and HTTP reverse proxy"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -11,8 +11,17 @@ workspace = true
 [dependencies]
 clap.workspace = true
 lb-config.workspace = true
+lb-proxy.workspace = true
 lb-transport.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+tempfile = "3"
+
+[[test]]
+name = "admin"
+path = "../../tests/admin.rs"

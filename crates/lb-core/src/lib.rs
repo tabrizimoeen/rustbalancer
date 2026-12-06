@@ -7,17 +7,24 @@ use std::{
 use thiserror::Error;
 
 pub const MAX_BACKENDS: usize = 256;
+pub const MAX_WEIGHT: u16 = 1000;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Algorithm {
     #[default]
     RoundRobin,
+    SmoothWeightedRoundRobin,
+    LeastConnections,
+    WeightedLeastConnections,
+    IpHash,
+    ConsistentHash,
 }
 
 #[derive(Debug)]
 pub struct BackendSpec {
     pub name: String,
     pub address: SocketAddr,
+    pub weight: u16,
 }
 
 #[derive(Debug, Error)]
@@ -34,6 +41,8 @@ pub enum RegistryError {
     DuplicateAddress(SocketAddr),
     #[error("invalid upstream address: {0}")]
     Address(SocketAddr),
+    #[error("backend {0} weight must be in 1..={MAX_WEIGHT}")]
+    Weight(String),
 }
 
 #[derive(Debug)]
@@ -50,6 +59,9 @@ impl BackendRegistry {
         let mut names = HashSet::new();
         let mut addresses = HashSet::new();
         for spec in &specs {
+            if !(1..=MAX_WEIGHT).contains(&spec.weight) {
+                return Err(RegistryError::Weight(spec.name.clone()));
+            }
             if spec.name.is_empty()
                 || spec.name.len() > 64
                 || !spec
@@ -106,6 +118,10 @@ impl Backend {
         self.spec.address
     }
 
+    pub fn weight(&self) -> u16 {
+        self.spec.weight
+    }
+
     pub fn active_connections(&self) -> usize {
         self.active.load(Ordering::Relaxed)
     }
@@ -134,6 +150,7 @@ mod tests {
         let registry = BackendRegistry::new(vec![BackendSpec {
             name: "backend-1".into(),
             address: "127.0.0.1:8081".parse().unwrap(),
+            weight: 1,
         }])
         .unwrap();
         let backend = &registry.entries()[0];

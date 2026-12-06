@@ -6,6 +6,15 @@ connect_timeout_ms = 1000
 session_timeout_ms = 300000
 drain_timeout_ms = 10000
 
+# Uncomment this section to enable active checks and the passive circuit breaker.
+# [health]
+# active = true
+# interval_ms = 5000
+# probe_timeout_ms = 1000
+# cooldown_ms = 5000
+# active_failures = 2
+# passive_failures = 2
+
 [[backends]]
 name = "backend-1"
 address = "127.0.0.1:8081"
