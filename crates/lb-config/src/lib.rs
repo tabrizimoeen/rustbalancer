@@ -1,3 +1,7 @@
+mod http;
+
+pub use http::{HttpConfig, HttpConfigError};
+
 use std::{
     fs,
     io::{self, Read},
@@ -183,18 +187,7 @@ fn default_weight() -> u16 {
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
-        let read_error = |source| ConfigError::Read {
-            path: path.display().to_string(),
-            source,
-        };
-        let file = fs::File::open(path).map_err(read_error)?;
-        let mut bytes = Vec::new();
-        file.take(MAX_CONFIG_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(read_error)?;
-        if bytes.len() as u64 > MAX_CONFIG_BYTES {
-            return Err(ConfigError::TooLarge);
-        }
+        let bytes = read_config(path)?;
         Self::parse(std::str::from_utf8(&bytes)?)
     }
 
@@ -250,6 +243,22 @@ impl Config {
     pub fn into_parts(self) -> (TcpConfig, BackendRegistry) {
         (self.tcp, self.backends)
     }
+}
+
+fn read_config(path: &Path) -> Result<Vec<u8>, ConfigError> {
+    let read_error = |source| ConfigError::Read {
+        path: path.display().to_string(),
+        source,
+    };
+    let file = fs::File::open(path).map_err(read_error)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_CONFIG_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(read_error)?;
+    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+        return Err(ConfigError::TooLarge);
+    }
+    Ok(bytes)
 }
 
 fn timeout(field: &'static str, value: u64) -> Result<Duration, ConfigError> {

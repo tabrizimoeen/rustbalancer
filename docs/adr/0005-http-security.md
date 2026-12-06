@@ -1,0 +1,7 @@
+# ADR 0005 · HTTP listener security
+
+An optional `[tls]` table enables TLS termination on the existing HTTP listener. The application loads and validates a PEM certificate and matching private key before binding. Certificate paths in a configuration file resolve relative to that file. Rustls uses the ring provider and negotiates HTTP/2 and HTTP/1.1 via ALPN. The selected provider supports conventional TLS, including TLS 1.2 and 1.3. Upstream HTTP transports remain cleartext. A separate handshake semaphore and deadline constrain transient TLS work within the connection cap. Unfinished handshakes are cancelled on shutdown.
+
+An optional `[rate_limit]` table configures one process-wide token bucket for HTTP and management requests. The limiter uses bounded state, monotonic time, and a short synchronous critical section. Surplus requests receive HTTP 429 before reaching the upstream. The existing in-flight, HTTP/2 stream, header, and deadline bounds continue to apply.
+
+The management namespace is reserved. The health endpoint is disabled by default. To enable it, configure an environment variable containing a bearer token. Startup fails when the token is absent or malformed. The server compares a SHA-256 digest in constant time and emits no token in logs. On non-loopback listeners the endpoint requires TLS. On loopback it may use HTTP for development. The endpoint reports that the listener is serving and does not describe upstream health.

@@ -6,6 +6,11 @@ members = [
     "crates/lb-balancing",
     "crates/lb-health",
     "crates/lb-transport",
+    "crates/lb-routing",
+    "crates/lb-proxy",
+    "crates/lb-security",
+    "crates/lb-admin",
+    "crates/lb-metrics",
 ]
 resolver = "3"
 
@@ -20,6 +25,25 @@ lb-config = { path = "crates/lb-config" }
 lb-balancing = { path = "crates/lb-balancing" }
 lb-health = { path = "crates/lb-health" }
 lb-transport = { path = "crates/lb-transport" }
+lb-routing = { path = "crates/lb-routing" }
+lb-proxy = { path = "crates/lb-proxy" }
+lb-security = { path = "crates/lb-security" }
+lb-admin = { path = "crates/lb-admin" }
+lb-metrics = { path = "crates/lb-metrics" }
+arc-swap = "1"
+axum = { version = "0.8", default-features = false, features = ["json"] }
+base64 = "0.22"
+tower = { version = "0.5", features = ["util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-pemfile = "2"
+ring = "0.17"
+subtle = "2.6"
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+bytes = "1"
+hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "server-auto", "tokio", "http1", "http2"] }
 clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"

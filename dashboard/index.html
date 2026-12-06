@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>داشبورد RustBalancer</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>RustBalancer</h1>
+        <p id="listener">در حال دریافت وضعیت پراکسی…</p>
+      </div>
+      <button id="reload" type="button" disabled>بازخوانی مسیرها</button>
+    </header>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <section aria-labelledby="overview">
+      <h2 id="overview">وضعیت پراکسی</h2>
+      <dl class="cards">
+        <div><dt>درخواست‌های HTTP</dt><dd id="requests">—</dd></div>
+        <div><dt>اتصال‌های فعال</dt><dd id="connections">—</dd></div>
+        <div><dt>پاسخ‌های 5xx</dt><dd id="errors">—</dd></div>
+        <div><dt>نسخهٔ مسیرها</dt><dd id="generation">—</dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="routing">
+      <h2 id="routing">مسیرهای HTTP</h2>
+      <div class="table">
+        <table>
+          <thead><tr><th scope="col">میزبان</th><th scope="col">پیشوند مسیر</th><th scope="col">سرور پشتیبان</th><th scope="col">پروتکل</th></tr></thead>
+          <tbody id="routes"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
