@@ -20,6 +20,29 @@ The sample starts the HTTP proxy and three small HTTP/1.1 fixtures. The fixtures
 
 The multi-stage image builds the locked Release binary and runs as UID/GID 65532. Compose drops capabilities, uses read-only filesystems and reserves 15 seconds for shutdown, including the configured 10-second proxy drain. The sample's bind to all container interfaces allows Docker port forwarding. The host publication binds only to `127.0.0.1`.
 
+## Develop on Windows with WSL
+
+Run the verification and build commands inside the Ubuntu shell when using WSL.
+For a checkout on the Windows desktop, first change to its mounted path, for
+example `/mnt/c/Users/User/Desktop/RustProjects/rustbalancer`. Use the Rust
+toolchain installed inside Ubuntu:
+
+```sh
+cargo fmt --all -- --check
+cargo check --locked --workspace --all-targets
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
+cargo build --locked --workspace --release
+python3 tools/compare_http.py --targets rustbalancer --requests 1000 \
+  --clients 16 --repeats 1 --warmup 100 --output target/wsl-http-smoke.json
+```
+
+This produces the Linux executable `target/release/load-balancer`, which runs
+inside WSL. Native Windows builds produce `load-balancer.exe` and separately
+require Visual Studio C++ Build Tools and a Windows SDK. A missing Windows
+`link.exe` does not prevent building inside WSL. Keep WSL verification results
+separate from native Windows results.
+
 ## Deploy a native Linux service
 
 1. Build with `cargo build --locked --release --package load-balancer` on a compatible Linux system. Install the binary at `/usr/local/bin/load-balancer` and copy an appropriate TOML configuration to `/etc/rustbalancer/config.toml`. Create an unprivileged service account named `rustbalancer` and grant read access to the configuration and any TLS PEM files.

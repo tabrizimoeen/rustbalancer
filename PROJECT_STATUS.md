@@ -66,6 +66,39 @@ See the [raw comparison](benches/results/phase-7-comparison.json), [raw stress r
 
 Docker Compose v2.39.4 validated the model. A Linux native build using the Docker build-stage file set succeeded, and a native smoke test exercised the exact Compose proxy configuration and all three labeled fixtures. The actual container build and startup could not run because the sandbox could not connect to the Docker daemon socket.
 
+## Local verification follow-up (2026-12-06)
+
+The user's development build runs inside Ubuntu on WSL 2. The existing release
+artifact was confirmed to be a Linux x86_64 ELF executable. Native Windows MSVC
+verification is a separate target and is not a prerequisite for this WSL workflow.
+
+- Added `.github/workflows/verify.yml` with Linux and Windows Rust quality gates,
+  a release HTTP smoke test, and a Docker Compose build/start/backend-response
+  check. The workflow YAML and embedded Python syntax were validated locally;
+  GitHub-hosted execution has not been performed in this session.
+- Documented WSL verification commands and the distinction between Linux and
+  native Windows builds in `docs/deployment.md`.
+- Ubuntu initially failed to start with `Wsl/Service/CreateInstance/E_FAIL`
+  (error code 6, failure step 2). After an authorized `wsl --shutdown`, Ubuntu
+  started successfully with Rust/Cargo 1.100.1. WSL formatting, the locked
+  workspace/all-targets check, and strict all-features Clippy passed. All 44 WSL
+  tests passed, including 12 HTTP, 8 TCP, and 2 management integration tests.
+  The locked workspace release build also passed. A release HTTP smoke test
+  validated 1,000 responses with 16 clients, 100 warm-up requests, and 1 KiB
+  bodies; the three backends received 334, 333, and 333 measured requests. This
+  short functional check does not establish production capacity or performance.
+- Native Windows formatting and the dashboard JavaScript syntax check passed.
+  Native Windows check, strict Clippy, tests, and release build all stopped during
+  dependency compilation because `link.exe` is missing. Visual Studio Installer
+  reported no installed Visual Studio instances. No native Windows tests ran.
+- Initial Cargo downloads failed with TLS/timeouts. A retry with process-local
+  `CARGO_HTTP_MULTIPLEXING=false` succeeded; no permanent Cargo setting was changed.
+- Docker Compose configuration validation passed. Docker Desktop's Linux engine
+  did not respond within a bounded 15-second version check, including after the
+  WSL restart. Container build/startup remains unverified on this machine.
+
+Local command logs are under `target/verification/` (ignored by Git).
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
@@ -80,5 +113,7 @@ Docker Compose v2.39.4 validated the model. A Linux native build using the Docke
 
 ## Deployment verification pending
 
+- Restore Docker Desktop responsiveness on the development machine; WSL itself
+  now starts and the native Linux verification gates pass.
 - Run the image and Compose stack on a host with a Docker daemon.
 - Validate the intended configuration and workload on staging infrastructure before production deployment.
