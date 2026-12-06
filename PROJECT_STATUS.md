@@ -203,9 +203,11 @@ Local command logs are under `target/verification/` (ignored by Git).
 - Re-ran all nine Python harness tests successfully and passed the staged
   whitespace check. Scanned 324 historical Git blobs for GitHub/GitLab token
   and private-key signatures; no matches were found.
-- Sending the Git history requires GitHub authentication for local Git; the
-  GitHub connector account is connected, but Git Credential Manager has no
-  stored GitHub account yet.
+- The user completed local GitHub authentication through Git Credential
+  Manager. Pushed `main` and its reachable history to the public GitHub remote;
+  verified that GitHub's branch hash matched local commit `3a8ac4e`.
+  The `origin` remote still points to GitLab; `github` is a separate remote.
+  GitHub-hosted CI execution is separate from the already-passed local checks.
 
 ## Known limitations
 
