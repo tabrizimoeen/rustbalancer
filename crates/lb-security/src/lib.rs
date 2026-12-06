@@ -6,6 +6,7 @@ use std::{
     time::Instant,
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{HeaderMap, header};
 use ring::digest::{Digest, SHA256, digest};
 use subtle::ConstantTimeEq;
@@ -88,6 +89,14 @@ impl AdminAuth {
     }
 
     pub fn permits(&self, headers: &HeaderMap) -> bool {
+        self.permits_scheme(headers, false)
+    }
+
+    pub fn permits_browser(&self, headers: &HeaderMap) -> bool {
+        self.permits_scheme(headers, true)
+    }
+
+    fn permits_scheme(&self, headers: &HeaderMap, allow_basic: bool) -> bool {
         let mut values = headers.get_all(header::AUTHORIZATION).iter();
         let Some(value) = values.next().and_then(|value| value.to_str().ok()) else {
             return false;
@@ -99,7 +108,23 @@ impl AdminAuth {
             return false;
         };
         let token = token.trim_start_matches(' ');
-        if !scheme.eq_ignore_ascii_case("bearer") || !valid_token(token) {
+        if scheme.eq_ignore_ascii_case("bearer") {
+            return self.matches_token(token);
+        }
+        if allow_basic && scheme.eq_ignore_ascii_case("basic") && token.len() <= 352 {
+            let mut decoded = [0; 264];
+            if let Ok(n) = STANDARD.decode_slice(token, &mut decoded)
+                && let Ok(value) = std::str::from_utf8(&decoded[..n])
+                && let Some(password) = value.strip_prefix("admin:")
+            {
+                return self.matches_token(password);
+            }
+        }
+        false
+    }
+
+    fn matches_token(&self, token: &str) -> bool {
+        if !valid_token(token) {
             return false;
         }
         let presented = digest(&SHA256, token.as_bytes());

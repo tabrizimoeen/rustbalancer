@@ -27,7 +27,7 @@ pub struct HttpConfig {
     pub admin: Option<AdminConfig>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct TlsConfig {
     pub certificate_file: PathBuf,
     pub private_key_file: PathBuf,
@@ -35,16 +35,17 @@ pub struct TlsConfig {
     pub max_handshakes: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RateLimitConfig {
     pub requests_per_second: u32,
     pub burst: u32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct AdminConfig {
     pub token_env: String,
+    pub listen: Option<SocketAddr>,
 }
 
 #[derive(Debug, Error)]
@@ -57,6 +58,8 @@ pub enum HttpConfigError {
     Limit(&'static str),
     #[error("an HTTP upstream points to the listener: {0}")]
     SelfProxy(SocketAddr),
+    #[error("each HTTP route must set exactly one of upstream and upstreams")]
+    UpstreamForm,
     #[error("TLS file paths cannot be empty")]
     TlsFile,
     #[error("rate_limit.requests_per_second and rate_limit.burst must each be in 1..=1000000")]
@@ -65,6 +68,10 @@ pub enum HttpConfigError {
     TokenEnv,
     #[error("admin requires TLS when HTTP listens on a non-loopback address")]
     AdminPlaintext,
+    #[error("the separate management listener must bind a loopback address")]
+    AdminNonLoopback,
+    #[error("management and HTTP listeners must use different addresses")]
+    AdminAddress,
     #[error("invalid HTTP TOML: {0}")]
     Parse(#[from] toml::de::Error),
 }
@@ -140,7 +147,8 @@ struct RawRateLimit {
 struct RawRoute {
     host: Option<String>,
     path_prefix: String,
-    upstream: SocketAddr,
+    upstream: Option<SocketAddr>,
+    upstreams: Option<Vec<SocketAddr>>,
     #[serde(default)]
     protocol: RawProtocol,
 }
@@ -154,6 +162,21 @@ enum RawProtocol {
 }
 
 impl HttpConfig {
+    pub fn same_runtime_settings(&self, other: &Self) -> bool {
+        self.listen == other.listen
+            && self.max_connections == other.max_connections
+            && self.max_in_flight == other.max_in_flight
+            && self.connect_timeout == other.connect_timeout
+            && self.request_timeout == other.request_timeout
+            && self.header_timeout == other.header_timeout
+            && self.idle_timeout == other.idle_timeout
+            && self.drain_timeout == other.drain_timeout
+            && self.tunnel_timeout == other.tunnel_timeout
+            && self.tls == other.tls
+            && self.rate_limit == other.rate_limit
+            && self.admin == other.admin
+    }
+
     pub fn load(path: &Path) -> Result<Self, HttpConfigError> {
         let bytes = read_config(path)?;
         let text = std::str::from_utf8(&bytes).map_err(ConfigError::from)?;
@@ -231,23 +254,41 @@ impl HttpConfig {
             {
                 return Err(HttpConfigError::TokenEnv);
             }
-            if tls.is_none() && !http.listen.ip().to_canonical().is_loopback() {
+            if let Some(listen) = admin.listen {
+                if !listen.ip().to_canonical().is_loopback() {
+                    return Err(HttpConfigError::AdminNonLoopback);
+                }
+                if listen.port() != 0
+                    && listen.port() == http.listen.port()
+                    && (listen.ip().to_canonical() == http.listen.ip().to_canonical()
+                        || http.listen.ip().is_unspecified())
+                {
+                    return Err(HttpConfigError::AdminAddress);
+                }
+            } else if tls.is_none() && !http.listen.ip().to_canonical().is_loopback() {
                 return Err(HttpConfigError::AdminPlaintext);
             }
         }
         let mut specs = Vec::with_capacity(routes.len());
         for route in routes {
-            let ip = route.upstream.ip().to_canonical();
+            let upstreams = match (route.upstream, route.upstreams) {
+                (Some(address), None) => vec![address],
+                (None, Some(addresses)) => addresses,
+                _ => return Err(HttpConfigError::UpstreamForm),
+            };
             let listener_ip = http.listen.ip().to_canonical();
-            if route.upstream.port() == http.listen.port()
-                && (ip == listener_ip || (listener_ip.is_unspecified() && ip.is_loopback()))
-            {
-                return Err(HttpConfigError::SelfProxy(route.upstream));
+            for address in &upstreams {
+                let ip = address.ip().to_canonical();
+                if address.port() == http.listen.port()
+                    && (ip == listener_ip || (listener_ip.is_unspecified() && ip.is_loopback()))
+                {
+                    return Err(HttpConfigError::SelfProxy(*address));
+                }
             }
             specs.push(RouteSpec {
                 host: route.host,
                 path_prefix: route.path_prefix,
-                upstream: route.upstream,
+                upstreams,
                 protocol: match route.protocol {
                     RawProtocol::Http1 => Protocol::Http1,
                     RawProtocol::H2c => Protocol::H2c,
@@ -281,9 +322,9 @@ mod tests {
         let config = HttpConfig::parse(include_str!("../../../config/http-example.toml")).unwrap();
         assert_eq!(config.router.route_count(), 2);
         let matched = config.router.resolve("API.local", "/api/items").unwrap();
-        assert_eq!(matched.upstream().port_u16(), Some(9081));
+        assert_eq!(matched.upstreams()[0].port_u16(), Some(9081));
         let fallback = config.router.resolve("API.local", "/apix").unwrap();
-        assert_eq!(fallback.upstream().port_u16(), Some(9082));
+        assert_eq!(fallback.upstreams()[0].port_u16(), Some(9082));
     }
 
     #[test]
@@ -325,5 +366,48 @@ mod tests {
             "[http]\nlisten = '0.0.0.0:9080'\nmax_connections = 4\n[admin]\ntoken_env = 'ADMIN_KEY'\n[tls]\ncertificate_file = 'cert.pem'\nprivate_key_file = 'key.pem'\n{route}"
         )).unwrap();
         assert_eq!(config.tls.unwrap().max_handshakes, 4);
+    }
+
+    #[test]
+    fn management_listener_must_use_its_own_loopback_address() {
+        let config = include_str!("../../../config/admin-example.toml");
+        assert_eq!(
+            HttpConfig::parse(config)
+                .unwrap()
+                .admin
+                .unwrap()
+                .listen
+                .unwrap()
+                .port(),
+            9090
+        );
+        assert!(matches!(
+            HttpConfig::parse(&config.replace("127.0.0.1:9090", "0.0.0.0:9090")),
+            Err(HttpConfigError::AdminNonLoopback)
+        ));
+        assert!(matches!(
+            HttpConfig::parse(&config.replace("127.0.0.1:9090", "127.0.0.1:9080")),
+            Err(HttpConfigError::AdminAddress)
+        ));
+    }
+
+    #[test]
+    fn validates_http_pool_forms_and_every_upstream() {
+        let base = "[http]\nlisten = '127.0.0.1:9080'\n[[routes]]\npath_prefix = '/'\n";
+        for invalid in [
+            "",
+            "upstreams = []",
+            "upstream = '127.0.0.1:9081'\nupstreams = ['127.0.0.1:9082']",
+            "upstreams = ['127.0.0.1:9081', '127.0.0.1:9081']",
+            "upstreams = ['127.0.0.1:9081', '127.0.0.1:9080']",
+            "upstreams = ['127.0.0.1:9081', '127.0.0.1:0']",
+        ] {
+            assert!(
+                HttpConfig::parse(&format!("{base}{invalid}")).is_err(),
+                "{invalid}"
+            );
+        }
+        let config = HttpConfig::parse(include_str!("../../../config/admin-example.toml")).unwrap();
+        assert_eq!(config.router.routes()[0].upstreams().len(), 3);
     }
 }
