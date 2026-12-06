@@ -15,7 +15,11 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 lb-config.workspace = true
+lb-admin.workspace = true
+lb-metrics.workspace = true
 lb-routing.workspace = true
+lb-security.workspace = true
+tokio-rustls.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -23,3 +27,7 @@ tracing.workspace = true
 [[test]]
 name = "http"
 path = "../../tests/http.rs"
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+tempfile = "3"

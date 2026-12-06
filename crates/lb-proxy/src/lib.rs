@@ -1,13 +1,16 @@
+mod admin_listener;
 mod body;
 mod headers;
+mod security;
 
-use std::{convert::Infallible, future::Future, io, net::SocketAddr, sync::Arc};
+use std::{convert::Infallible, future::Future, io, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use body::{ProxyBody, bounded, full};
 use http::{
     HeaderValue, Method, Request, Response, StatusCode, Uri, Version, header,
     uri::{Authority, PathAndQuery},
 };
+use http_body_util::BodyExt;
 use hyper::{
     body::Incoming,
     service::service_fn,
@@ -18,11 +21,15 @@ use hyper_util::{
     rt::{TokioExecutor, TokioIo, TokioTimer},
     server::conn::auto,
 };
+use lb_admin::Management;
 use lb_config::HttpConfig;
+use lb_metrics::Metrics;
 use lb_routing::Protocol;
+use lb_security::SecurityError;
+use security::Security;
 use thiserror::Error;
 use tokio::{
-    io::copy_bidirectional,
+    io::{AsyncRead, AsyncWrite, copy_bidirectional},
     net::{TcpListener, TcpStream},
     sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, watch},
     task::JoinSet,
@@ -38,22 +45,87 @@ pub enum HttpServerError {
     },
     #[error("HTTP accept failed: {0}")]
     Accept(#[source] io::Error),
+    #[error(transparent)]
+    Security(#[from] SecurityError),
+    #[error("management listener only accepts loopback addresses")]
+    AdminNonLoopback,
+    #[error("admin requires TLS when HTTP listens on a non-loopback address")]
+    AdminPlaintext,
 }
 
 pub struct HttpServer {
     listener: TcpListener,
+    admin_listener: Option<TcpListener>,
     state: Arc<Proxy>,
 }
 
 struct Proxy {
-    config: HttpConfig,
+    config: Arc<HttpConfig>,
+    security: Security,
+    management: Management,
+    admin: Option<lb_admin::App>,
+    metrics: Arc<Metrics>,
     http1: Client<HttpConnector, ProxyBody>,
     http2: Client<HttpConnector, ProxyBody>,
     requests: Arc<Semaphore>,
 }
 
 impl HttpServer {
+    pub fn validate_security(config: &HttpConfig) -> Result<(), HttpServerError> {
+        Self::load_security(config)?;
+        Ok(())
+    }
+
+    fn load_security(config: &HttpConfig) -> Result<Security, HttpServerError> {
+        if config
+            .admin
+            .as_ref()
+            .and_then(|admin| admin.listen)
+            .is_some_and(|address| !address.ip().to_canonical().is_loopback())
+        {
+            return Err(HttpServerError::AdminNonLoopback);
+        }
+        if config
+            .admin
+            .as_ref()
+            .is_some_and(|admin| admin.listen.is_none())
+            && config.tls.is_none()
+            && !config.listen.ip().to_canonical().is_loopback()
+        {
+            return Err(HttpServerError::AdminPlaintext);
+        }
+        Ok(Security::load(config)?)
+    }
+
     pub async fn bind(config: HttpConfig) -> Result<Self, HttpServerError> {
+        Self::bind_with_reload(config, None).await
+    }
+
+    pub async fn bind_with_reload(
+        config: HttpConfig,
+        source: Option<PathBuf>,
+    ) -> Result<Self, HttpServerError> {
+        let mut security = Self::load_security(&config)?;
+        let config = Arc::new(config);
+        let metrics = Arc::new(Metrics::default());
+        let management = Management::new(config.clone(), source, metrics.clone());
+        let admin_address = config.admin.as_ref().and_then(|admin| admin.listen);
+        let admin = security.admin.take().map(|auth| {
+            if admin_address.is_some() {
+                management.router(auth)
+            } else {
+                Management::health_router(auth)
+            }
+        });
+        let admin_listener = if let Some(address) = admin_address {
+            Some(
+                TcpListener::bind(address)
+                    .await
+                    .map_err(|source| HttpServerError::Bind { address, source })?,
+            )
+        } else {
+            None
+        };
         let listener =
             TcpListener::bind(config.listen)
                 .await
@@ -77,11 +149,16 @@ impl HttpServer {
         let requests = Arc::new(Semaphore::new(config.max_in_flight));
         Ok(Self {
             listener,
+            admin_listener,
             state: Arc::new(Proxy {
                 http1: client(false),
                 http2: client(true),
                 requests,
                 config,
+                security,
+                management,
+                admin,
+                metrics,
             }),
         })
     }
@@ -90,9 +167,17 @@ impl HttpServer {
         self.listener.local_addr()
     }
 
+    pub fn admin_addr(&self) -> io::Result<Option<SocketAddr>> {
+        self.admin_listener
+            .as_ref()
+            .map(TcpListener::local_addr)
+            .transpose()
+    }
+
     pub async fn serve(self, shutdown: impl Future<Output = ()>) -> Result<(), HttpServerError> {
         let (stop, signal) = watch::channel(false);
         let mut connections = JoinSet::new();
+        let mut management = JoinSet::new();
         tokio::pin!(shutdown);
         let result = loop {
             tokio::select! {
@@ -101,6 +186,20 @@ impl HttpServer {
                 Some(done) = connections.join_next(), if !connections.is_empty() => {
                     if let Err(error) = done {
                         tracing::error!(%error, "HTTP connection task failed");
+                    }
+                }
+                Some(done) = management.join_next(), if !management.is_empty() => {
+                    if let Err(error) = done {
+                        tracing::error!(%error, "management connection task failed");
+                    }
+                }
+                next = admin_listener::accept(self.admin_listener.as_ref()), if management.len() < 32 => {
+                    let socket = match next {
+                        Ok(socket) => socket,
+                        Err(error) => break Err(HttpServerError::Accept(error)),
+                    };
+                    if let Some(app) = &self.state.admin {
+                        management.spawn(admin_listener::serve(socket, app.clone()));
                     }
                 }
                 next = self.listener.accept(), if connections.len() < self.state.config.max_connections => {
@@ -115,14 +214,17 @@ impl HttpServer {
             }
         };
         drop(self.listener);
+        drop(self.admin_listener);
         stop.send_replace(true);
         if timeout(self.state.config.drain_timeout, async {
             while connections.join_next().await.is_some() {}
+            while management.join_next().await.is_some() {}
         })
         .await
         .is_err()
         {
             connections.shutdown().await;
+            management.shutdown().await;
         }
         result
     }
@@ -134,6 +236,42 @@ async fn serve_connection(
     proxy: Arc<Proxy>,
     mut stop: watch::Receiver<bool>,
 ) {
+    let metrics = proxy.metrics.clone();
+    let _connection = metrics.connection();
+    let Some(tls) = &proxy.security.tls else {
+        serve_http(socket, peer, proxy, stop, None).await;
+        return;
+    };
+
+    let Ok(slot) = tls.handshakes.try_acquire() else {
+        tracing::debug!(%peer, "TLS handshake limit reached");
+        return;
+    };
+    let accepted = tokio::select! {
+        biased;
+        () = async { let _ = stop.wait_for(|stopping| *stopping).await; } => return,
+        result = timeout(tls.timeout, tls.acceptor.accept(socket)) => result,
+    };
+    drop(slot);
+    match accepted {
+        Ok(Ok(stream)) => {
+            let h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2");
+            serve_http(stream, peer, proxy, stop, Some(h2)).await;
+        }
+        Ok(Err(error)) => tracing::debug!(%peer, %error, "TLS handshake failed"),
+        Err(_) => tracing::debug!(%peer, "TLS handshake timed out"),
+    }
+}
+
+async fn serve_http<T>(
+    socket: T,
+    peer: SocketAddr,
+    proxy: Arc<Proxy>,
+    mut stop: watch::Receiver<bool>,
+    negotiated_h2: Option<bool>,
+) where
+    T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let (send_tunnel, mut tunnel) = mpsc::channel(1);
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -155,11 +293,22 @@ async fn serve_connection(
         first_request.clone().notified_owned(),
     );
     tokio::pin!(startup);
-    let service = service_fn(move |request| {
+    let service = service_fn(move |request: Request<Incoming>| {
         first_request.notify_one();
         let proxy = proxy.clone();
         let send_tunnel = send_tunnel.clone();
-        async move { Ok::<_, Infallible>(proxy.forward(request, &send_tunnel).await) }
+        async move {
+            let response =
+                if negotiated_h2.is_some_and(|h2| h2 != (request.version() == Version::HTTP_2)) {
+                    message(
+                        StatusCode::BAD_REQUEST,
+                        "protocol differs from TLS negotiation",
+                    )
+                } else {
+                    proxy.forward(request, &send_tunnel).await
+                };
+            Ok::<_, Infallible>(response)
+        }
     });
     let connection = builder.serve_connection_with_upgrades(TokioIo::new(socket), service);
     tokio::pin!(connection);
@@ -196,8 +345,24 @@ impl Tunnel {
 impl Proxy {
     async fn forward(
         &self,
+        request: Request<Incoming>,
+        tunnel: &mpsc::Sender<Tunnel>,
+    ) -> Response<ProxyBody> {
+        let path = request.uri().path();
+        let admin = path == "/_rustbalancer" || path.starts_with("/_rustbalancer/");
+        let _active = (!admin).then(|| self.metrics.request());
+        let response = self.forward_request(request, tunnel, admin).await;
+        if !admin {
+            self.metrics.response(response.status().as_u16());
+        }
+        response
+    }
+
+    async fn forward_request(
+        &self,
         mut request: Request<Incoming>,
         tunnel: &mpsc::Sender<Tunnel>,
+        admin: bool,
     ) -> Response<ProxyBody> {
         if request.method() == Method::CONNECT
             || (!request.uri().path().starts_with('/'))
@@ -209,11 +374,36 @@ impl Proxy {
             Some(authority) => authority,
             None => return message(StatusCode::BAD_REQUEST, "missing or conflicting authority"),
         };
-        let route = match self
-            .config
-            .router
-            .resolve(authority.host(), request.uri().path())
+        if self
+            .security
+            .rate_limit
+            .as_ref()
+            .is_some_and(|limit| !limit.admit())
         {
+            if !admin {
+                self.metrics.rate_limited();
+            }
+            let mut response = message(StatusCode::TOO_MANY_REQUESTS, "request rate exceeded");
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            return response;
+        }
+        if admin {
+            let legacy = self
+                .config
+                .admin
+                .as_ref()
+                .is_some_and(|admin| admin.listen.is_none());
+            let Some(router) = self.admin.as_ref().filter(|_| legacy) else {
+                return message(StatusCode::NOT_FOUND, "no matching route");
+            };
+            return lb_admin::dispatch(router, request)
+                .await
+                .map(|body| body.map_err(Into::into).boxed_unsync());
+        }
+        let live = self.management.config();
+        let route = match live.router.resolve(authority.host(), request.uri().path()) {
             Some(route) => route,
             None => return message(StatusCode::NOT_FOUND, "no matching route"),
         };
@@ -236,9 +426,10 @@ impl Proxy {
             .path_and_query()
             .cloned()
             .unwrap_or_else(|| PathAndQuery::from_static("/"));
+        let destination = route.select_upstream();
         let uri = match Uri::builder()
             .scheme("http")
-            .authority(route.upstream().clone())
+            .authority(destination.clone())
             .path_and_query(path)
             .build()
         {
@@ -281,7 +472,7 @@ impl Proxy {
         let mut response = match timeout_at(end, client.request(outbound)).await {
             Ok(Ok(response)) => response,
             Ok(Err(error)) => {
-                tracing::debug!(%error, upstream = %route.upstream(), "HTTP upstream error");
+                tracing::debug!(%error, upstream = %destination, "HTTP upstream error");
                 return message(StatusCode::BAD_GATEWAY, "upstream unavailable");
             }
             Err(_) => return message(StatusCode::GATEWAY_TIMEOUT, "upstream response timed out"),

@@ -1,0 +1,8 @@
+[http]
+listen = "0.0.0.0:9080"
+drain_timeout_ms = 10000
+
+[[routes]]
+path_prefix = "/"
+upstreams = ["127.0.0.1:9081", "127.0.0.1:9082", "127.0.0.1:9083"]
+protocol = "http1"

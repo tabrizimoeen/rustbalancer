@@ -448,3 +448,215 @@ async fn closes_an_idle_connection_before_http_protocol_detection() {
     );
     proxy.finish().await;
 }
+
+#[tokio::test]
+async fn global_rate_limit_rejects_excess_without_touching_upstream() {
+    let upstream = listener().await;
+    let routes = route(upstream.local_addr().unwrap(), "http1");
+    let requests = Arc::new(AtomicUsize::new(0));
+    let count = requests.clone();
+    let (_, upstream) = run_upstream(upstream, false, move |_| {
+        count.fetch_add(1, Ordering::Relaxed);
+        async { Response::new(full(b"ok")) }
+    });
+    let proxy = Proxy::start("[rate_limit]\nrequests_per_second = 1\nburst = 1", &routes).await;
+    let client = Client::builder(TokioExecutor::new()).build_http();
+    let get = || {
+        Request::get(format!("http://{}/", proxy.address))
+            .body(full(b""))
+            .unwrap()
+    };
+    let first = send(&client, get()).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    first.into_body().collect().await.unwrap();
+    let throttled = send(&client, get()).await;
+    assert_eq!(throttled.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(throttled.headers()["retry-after"], "1");
+    assert_eq!(requests.load(Ordering::Relaxed), 1);
+    proxy.finish().await;
+    upstream.abort();
+}
+
+struct TestTls {
+    _dir: tempfile::TempDir,
+    cert: rustls::pki_types::CertificateDer<'static>,
+    settings: String,
+}
+
+use tokio_rustls::rustls;
+
+impl TestTls {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+        let cert_path = dir.path().join("cert.pem");
+        let key_path = dir.path().join("key.pem");
+        std::fs::write(&cert_path, cert.cert.pem()).unwrap();
+        std::fs::write(&key_path, cert.signing_key.serialize_pem()).unwrap();
+        // TOML literal strings also preserve Windows path separators.
+        let settings = format!(
+            "[tls]\ncertificate_file = '{}'\nprivate_key_file = '{}'\nhandshake_timeout_ms = 500\nmax_handshakes = 1",
+            cert_path.display(),
+            key_path.display()
+        );
+        Self {
+            _dir: dir,
+            cert: cert.cert.der().clone(),
+            settings,
+        }
+    }
+
+    async fn connect(
+        &self,
+        address: SocketAddr,
+        alpn: &[u8],
+    ) -> tokio_rustls::client::TlsStream<TcpStream> {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(self.cert.clone()).unwrap();
+        let mut config = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        config.alpn_protocols.push(alpn.to_vec());
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        let socket = TcpStream::connect(address).await.unwrap();
+        let stream = timeout(
+            WAIT,
+            connector.connect("localhost".try_into().unwrap(), socket),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(stream.get_ref().1.alpn_protocol(), Some(alpn));
+        stream
+    }
+}
+
+#[tokio::test]
+async fn terminates_verified_tls_and_negotiates_http1_and_http2() {
+    let tls = TestTls::new();
+    let upstream = listener().await;
+    let routes = route(upstream.local_addr().unwrap(), "http1");
+    let (_, upstream) = run_upstream(upstream, false, |request| async move {
+        assert_eq!(request.version(), Version::HTTP_11);
+        Response::new(full(b"secure"))
+    });
+    let proxy = Proxy::start(&tls.settings, &routes).await;
+
+    let stream = tls.connect(proxy.address, b"http/1.1").await;
+    let (mut client, driver) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        .await
+        .unwrap();
+    let driver = tokio::spawn(driver);
+    let request = Request::get("/")
+        .header("host", "localhost")
+        .body(full(b""))
+        .unwrap();
+    let response = timeout(WAIT, client.send_request(request))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        response.into_body().collect().await.unwrap().to_bytes(),
+        &b"secure"[..]
+    );
+
+    let stream = tls.connect(proxy.address, b"h2").await;
+    let (mut h2, h2_driver) =
+        hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(stream))
+            .await
+            .unwrap();
+    let h2_driver = tokio::spawn(h2_driver);
+    let request = Request::get("https://localhost/")
+        .version(Version::HTTP_2)
+        .body(full(b""))
+        .unwrap();
+    let response = timeout(WAIT, h2.send_request(request))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(response.version(), Version::HTTP_2);
+    assert_eq!(
+        response.into_body().collect().await.unwrap().to_bytes(),
+        &b"secure"[..]
+    );
+
+    drop(client);
+    drop(h2);
+    proxy.finish().await;
+    driver.abort();
+    h2_driver.abort();
+    upstream.abort();
+}
+
+#[tokio::test]
+async fn idle_tls_handshake_expires_and_releases_its_slot() {
+    let tls = TestTls::new();
+    let upstream = listener().await;
+    let proxy = Proxy::start(
+        &tls.settings,
+        &route(upstream.local_addr().unwrap(), "http1"),
+    )
+    .await;
+    let mut stalled = TcpStream::connect(proxy.address).await.unwrap();
+    let mut byte = [0];
+    assert_eq!(
+        timeout(WAIT, stalled.read(&mut byte))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
+    let _stream = tls.connect(proxy.address, b"http/1.1").await;
+    proxy.finish().await;
+}
+
+#[tokio::test]
+async fn round_robin_uses_every_upstream_even_on_one_keep_alive_connection() {
+    let mut targets = Vec::new();
+    let mut tasks = Vec::new();
+    for label in [b"one", b"two", b"tri"] {
+        let upstream = listener().await;
+        targets.push(format!("'{}'", upstream.local_addr().unwrap()));
+        let (_, task) = run_upstream(upstream, false, move |_| async move {
+            Response::new(full(label))
+        });
+        tasks.push(task);
+    }
+    let routes = format!(
+        "[[routes]]\npath_prefix = '/'\nupstreams = [{}]\n",
+        targets.join(", ")
+    );
+    let proxy = Proxy::start("", &routes).await;
+    let socket = TcpStream::connect(proxy.address).await.unwrap();
+    let (mut client, driver) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+        .await
+        .unwrap();
+    let driver = tokio::spawn(driver);
+    for expected in [b"one", b"two", b"tri", b"one", b"two", b"tri"] {
+        let request = Request::get("/")
+            .header("host", "localhost")
+            .body(full(b""))
+            .unwrap();
+        let response = timeout(WAIT, client.send_request(request))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .as_ref(),
+            expected
+        );
+    }
+    drop(client);
+    proxy.finish().await;
+    driver.abort();
+    for task in tasks {
+        task.abort();
+    }
+}

@@ -1,3 +1,3 @@
 # lb-admin
 
-Reserved for the corresponding future implementation phase. See [architecture](../../docs/architecture.md).
+Axum management endpoints, embedded dashboard assets, and atomic HTTP route reload. See the [management ADR](../../docs/adr/0006-management.md).

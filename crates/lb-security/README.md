@@ -1,3 +1,3 @@
 # lb-security
 
-Reserved for the corresponding future implementation phase. See [architecture](../../docs/architecture.md).
+Loads TLS identities, limits HTTP request rates, and authenticates management requests using a bearer-token digest. See the [HTTP security ADR](../../docs/adr/0005-http-security.md).
