@@ -1,0 +1,103 @@
+{
+  "passed": true,
+  "smoke_only": false,
+  "steps": [
+    {
+      "step": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0
+    },
+    {
+      "step": "check",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "--workspace",
+        "--all-targets"
+      ],
+      "exit_code": 0
+    },
+    {
+      "step": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--all-features",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0
+    },
+    {
+      "step": "test",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "--all-features"
+      ],
+      "exit_code": 0
+    },
+    {
+      "step": "build",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--workspace",
+        "--release"
+      ],
+      "exit_code": 0
+    },
+    {
+      "step": "endurance",
+      "command": [
+        "/usr/bin/python3",
+        "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/tools/endurance_http.py",
+        "--mode",
+        "all",
+        "--clients",
+        "16",
+        "--soak-seconds",
+        "1800",
+        "--output",
+        "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/benches/results/20261207-061855-750961Z/endurance.json"
+      ],
+      "exit_code": 0
+    },
+    {
+      "step": "algorithms",
+      "command": [
+        "/usr/bin/python3",
+        "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/tools/benchmark_algorithms.py",
+        "--clients",
+        "32",
+        "--source-ips",
+        "32",
+        "--repeats",
+        "3",
+        "--seconds",
+        "20",
+        "--weights",
+        "1",
+        "1",
+        "1",
+        "--output",
+        "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/benches/results/20261207-061855-750961Z/algorithms.json"
+      ],
+      "exit_code": 0
+    }
+  ]
+}

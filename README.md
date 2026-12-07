@@ -5,33 +5,36 @@ RustBalancer is a Rust Edition 2024 TCP load balancer and HTTP reverse proxy. TC
 Source: [GitHub](https://github.com/tabrizimoeen/rustbalancer) ·
 [GitLab](https://gitlab.com/tabrizimoeen/rustbalancer).
 
-The [completed local test report](benches/results/20261206-183519-883781Z/REPORT.html)
-and its [text summary](benches/results/20261206-183519-883781Z/SUMMARY.txt)
-include HTTP stress/recovery, a three-minute Soak and all six TCP algorithms.
-Download the HTML file and open it in a browser to use its charts.
+The [latest completed local test summary](benches/results/20261207-061855-750961Z/SUMMARY.txt)
+includes HTTP stress/recovery, a thirty-minute Soak and all six TCP algorithms.
+The [earlier interactive report](benches/results/20261206-183519-883781Z/REPORT.html)
+covers the separate 2026-12-06 run with a three-minute Soak; download its HTML
+and open it in a browser to use its charts.
 
 ## Benchmark results
 
-Local run on **2026-12-06**: Linux on WSL 2, one Tokio worker, logging off,
+Local run on **2026-12-07** (`20261207-061855-750961Z`): Linux on WSL 2, one Tokio worker, logging off,
 three loopback backends and 1 KiB response bodies. The load generator, backends
 and proxy share one machine; networking uses an isolated Linux namespace.
 
-### HTTP load, recovery and short Soak
+### HTTP load, recovery and thirty-minute Soak
 
 HTTP/1.1 uses persistent connections with 16 clients in the stages below.
 
 | Stage | Duration | Successful responses | Errors | Successful requests/s | p95 ms | p99 ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Load | 60 s | 2,072,317 | 0 | 34,537.3 | 0.7 | 1.1 |
-| Recovery after stress | 60 s | 2,089,912 | 0 | 34,830.6 | 0.7 | 1.0 |
-| Short Soak | 180 s | 6,800,493 | 0 | 37,779.7 | 0.7 | 0.9 |
+| Load | 60 s | 1,893,944 | 0 | 31,563.7 | 0.9 | 2.1 |
+| Recovery after stress | 60.1 s | 895,770 | 0 | 14,915.4 | 2.9 | 6.0 |
+| Soak | 1,800 s | 56,397,429 | 0 | 31,331.8 | 0.9 | 1.8 |
 
 Stress steps use 16, 32, 64, 128 and 256 clients with a fixed **32-request
 in-flight limit**. Overload errors appear at 64 clients and above; recovery
 returns to zero errors. Stress PASS means the proxy survived overload and
 recovered, not that every overloaded request succeeded. First/last Soak RSS
-was 17,540/17,540 KiB; the three-minute run does not establish long-term
-memory stability.
+was 17,460/17,460 KiB and file descriptor counts were 44/43. The saved samples
+track resources at approximately 30-second intervals. Sixteen requests still
+in flight at the Soak deadline are counted separately from completed errors.
+This establishes the observed thirty-minute behavior for this workload only.
 
 ### TCP balancing algorithms
 
@@ -42,23 +45,23 @@ complete response. Values below are medians of the three per-run statistics.
 
 | Algorithm | Successful connections/s | p95 ms | p99 ms |
 | --- | ---: | ---: | ---: |
-| Round Robin | 5,983.8 | 6.1 | 9.1 |
-| Smooth Weighted Round Robin | 5,389.7 | 6.6 | 9.6 |
-| Least Connections | 5,124.6 | 7.2 | 11.7 |
-| Weighted Least Connections | 5,254.7 | 7.0 | 11.2 |
-| IP Hash | 5,390.7 | 7.0 | 10.2 |
-| Consistent Hash | 5,401.4 | 5.9 | 9.2 |
+| Round Robin | 5,205.1 | 8.2 | 14.1 |
+| Smooth Weighted Round Robin | 4,992.4 | 8.6 | 15.5 |
+| Least Connections | 5,325.7 | 6.8 | 11.4 |
+| Weighted Least Connections | 5,111.5 | 7.9 | 14.3 |
+| IP Hash | 5,147.2 | 7.6 | 12.3 |
+| Consistent Hash | 5,253.8 | 7.2 | 11.6 |
 
-All 18 TCP measurements passed with zero completed errors. Latency percentiles
+All 18 TCP measurements passed with 1,881,369 successful responses and zero
+completed errors. Latency percentiles
 include successful responses only; unfinished requests at measurement deadlines
-are reported separately. Windows entered Modern Standby during the TCP suite,
-so repeat uninterrupted before interpreting differences between algorithms.
+are reported separately.
 These are **shared-host loopback measurements, not production capacity or a
 general algorithm ranking**. HTTP and TCP use different connection workloads.
 
-[HTTP raw data](benches/results/20261206-183519-883781Z/endurance.json) ·
-[TCP raw data](benches/results/20261206-183519-883781Z/algorithms.json) ·
-[Full HTML report](benches/results/20261206-183519-883781Z/REPORT.html) ·
+[HTTP raw data](benches/results/20261207-061855-750961Z/endurance.json) ·
+[TCP raw data](benches/results/20261207-061855-750961Z/algorithms.json) ·
+[Quality gates](benches/results/20261207-061855-750961Z/summary.json) ·
 [Reproduce the tests](docs/performance-testing.md)
 
 ## Run the Docker Compose demo

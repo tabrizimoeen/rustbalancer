@@ -253,6 +253,41 @@ Local command logs are under `target/verification/` (ignored by Git).
   service or server mirror configuration. Documentation whitespace verification
   passed; Rust gates were not rerun for this local Git configuration change.
 
+## User thirty-minute Soak results prepared for publication (2026-12-07)
+
+- Located the completed user run at
+  `benches/results/20261207-061855-750961Z/`. Its saved summary reports PASS
+  for formatting, locked workspace check, strict all-features Clippy, tests,
+  release build, HTTP endurance and all 18 TCP measurements.
+- HTTP Soak ran for 1,800.006 seconds with 16 clients: 56,397,429 successful
+  responses, zero completed errors, 31,331.8 requests/s, p95 0.9 ms and
+  p99 1.8 ms. Sixteen requests were unfinished at the measurement deadline.
+  All 60 resource samples recorded RSS of 17,460 KiB; file descriptors ranged
+  from 43 to 44 (first/last 44/43). HTTP recovery also had zero errors.
+- TCP completed 1,881,369 successful measured responses across six algorithms
+  and three repetitions, with zero completed errors. HTTP and TCP record the
+  same binary SHA-256. These are shared-host WSL2 loopback measurements in an
+  isolated network namespace, with one worker and 1 KiB responses. They describe
+  this workload and duration; production capacity remains unmeasured.
+- Updated README.md to summarize this run and link its raw HTTP/TCP JSON,
+  quality-gate summary and SUMMARY.txt. Selected those four artifacts for Git
+  inclusion in .gitignore. The earlier HTML report remains explicitly labeled
+  as the separate 2026-12-06 run; no new performance workload was run here.
+- Updated the existing baseline issue pair (GitLab 1 in Persian, GitHub 1 in
+  English), checked the thirty-minute Soak item, and recorded equivalent evidence
+  and pending-publication status. Read both issues back and verified exact body
+  matches and equivalent open states; other baseline/profile work remains open.
+- Verified all nine README measurement rows against raw JSON, local artifact
+  links, suite PASS flags, binary identity, and absence of token/private-key
+  signatures in the four selected artifacts. No Rust source or Cargo manifests
+  changed, so Graphify regeneration was not required.
+- Re-ran all required gates in Ubuntu WSL for this publication preparation:
+  `cargo fmt --all -- --check`, locked workspace/all-targets check, locked
+  workspace/all-targets/all-features Clippy with `-D warnings`, locked
+  workspace/all-features tests, and locked workspace release build all exited
+  zero. Fresh verification logs are local to WSL at
+  `/tmp/rustbalancer-soak-publication-checks/`. `git diff --check` also passed.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.

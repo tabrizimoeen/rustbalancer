@@ -1,0 +1,1802 @@
+{
+  "started_at_utc": "2026-12-07T06:54:58.193864+00:00",
+  "binary_sha256": "195ad297abd82a6f4332dc85141a33df3e9b06fa29d0bea685b1527aab0cf960",
+  "logical_cpus": 20,
+  "tokio_worker_threads": 1,
+  "rust_log": "off",
+  "network": {
+    "nf_conntrack_count": 0,
+    "nf_conntrack_max": 262144,
+    "network_namespace": "net:[4026532413]"
+  },
+  "isolated_network": true,
+  "system": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "binary": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/target/release/load-balancer",
+  "version": "load-balancer 0.1.0",
+  "settings": {
+    "rustbalancer": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/target/release/load-balancer",
+    "clients": 32,
+    "source_ips": 32,
+    "seconds": 20,
+    "warmup_seconds": 3,
+    "repeats": 3,
+    "weights": [
+      1,
+      1,
+      1
+    ],
+    "output": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/benches/results/20261207-061855-750961Z/algorithms.json"
+  },
+  "workload": "one validated 1KiB HTTP response per new TCP connection; latency includes connect",
+  "source_ips": [
+    "127.0.0.2",
+    "127.0.0.3",
+    "127.0.0.4",
+    "127.0.0.5",
+    "127.0.0.6",
+    "127.0.0.7",
+    "127.0.0.8",
+    "127.0.0.9",
+    "127.0.0.10",
+    "127.0.0.11",
+    "127.0.0.12",
+    "127.0.0.13",
+    "127.0.0.14",
+    "127.0.0.15",
+    "127.0.0.16",
+    "127.0.0.17",
+    "127.0.0.18",
+    "127.0.0.19",
+    "127.0.0.20",
+    "127.0.0.21",
+    "127.0.0.22",
+    "127.0.0.23",
+    "127.0.0.24",
+    "127.0.0.25",
+    "127.0.0.26",
+    "127.0.0.27",
+    "127.0.0.28",
+    "127.0.0.29",
+    "127.0.0.30",
+    "127.0.0.31",
+    "127.0.0.32",
+    "127.0.0.33"
+  ],
+  "runs": [
+    {
+      "name": "round_robin",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 23,
+      "cleanup_seconds": 0.001,
+      "completed": 101313,
+      "errors": {},
+      "attempts": 101313,
+      "error_rate": 0.0,
+      "seconds": 20.003,
+      "requests_per_second": 5064.8,
+      "p50_ms": 4.6,
+      "p95_ms": 9.9,
+      "p99_ms": 16.0,
+      "backend_counts": {
+        "backend-2": 33771,
+        "backend-3": 33771,
+        "backend-1": 33771
+      },
+      "samples": [
+        {
+          "phase": "round_robin",
+          "elapsed_seconds": 20.001,
+          "completed": 101313,
+          "errors": {},
+          "attempts": 101313,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5065.3,
+          "p50_ms": 4.6,
+          "p95_ms": 9.9,
+          "p99_ms": 16.0,
+          "backend_counts": {
+            "48969": 33771,
+            "37579": 33771,
+            "50749": 33771
+          },
+          "rss_kib": 6436,
+          "file_descriptors": 52,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "round_robin",
+      "repeat": 1,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 25,
+        "cleanup_seconds": 0.001,
+        "completed": 12803,
+        "errors": {},
+        "attempts": 12803,
+        "error_rate": 0.0,
+        "seconds": 3.005,
+        "requests_per_second": 4260.8,
+        "p50_ms": 5.2,
+        "p95_ms": 11.7,
+        "p99_ms": 20.4,
+        "backend_counts": {
+          "48969": 4268,
+          "37579": 4268,
+          "50749": 4267
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.002,
+            "completed": 12803,
+            "errors": {},
+            "attempts": 12803,
+            "error_rate": 0.0,
+            "seconds": 3.002,
+            "requests_per_second": 4265.0,
+            "p50_ms": 5.2,
+            "p95_ms": 11.7,
+            "p99_ms": 20.4,
+            "backend_counts": {
+              "48969": 4268,
+              "37579": 4268,
+              "50749": 4267
+            },
+            "rss_kib": 6428,
+            "file_descriptors": 46,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "smooth_weighted_round_robin",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 31,
+      "cleanup_seconds": 0.001,
+      "completed": 98075,
+      "errors": {},
+      "attempts": 98075,
+      "error_rate": 0.0,
+      "seconds": 20.004,
+      "requests_per_second": 4902.8,
+      "p50_ms": 4.8,
+      "p95_ms": 9.5,
+      "p99_ms": 16.1,
+      "backend_counts": {
+        "backend-2": 32691,
+        "backend-3": 32692,
+        "backend-1": 32692
+      },
+      "samples": [
+        {
+          "phase": "smooth_weighted_round_robin",
+          "elapsed_seconds": 20.001,
+          "completed": 98075,
+          "errors": {},
+          "attempts": 98075,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 4903.6,
+          "p50_ms": 4.8,
+          "p95_ms": 9.5,
+          "p99_ms": 16.1,
+          "backend_counts": {
+            "48969": 32691,
+            "37579": 32692,
+            "50749": 32692
+          },
+          "rss_kib": 6376,
+          "file_descriptors": 72,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "smooth_weighted_round_robin",
+      "repeat": 1,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 29,
+        "cleanup_seconds": 0.001,
+        "completed": 15980,
+        "errors": {},
+        "attempts": 15980,
+        "error_rate": 0.0,
+        "seconds": 3.011,
+        "requests_per_second": 5308.1,
+        "p50_ms": 4.7,
+        "p95_ms": 6.2,
+        "p99_ms": 9.2,
+        "backend_counts": {
+          "48969": 5327,
+          "37579": 5327,
+          "50749": 5326
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 15980,
+            "errors": {},
+            "attempts": 15980,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5325.2,
+            "p50_ms": 4.7,
+            "p95_ms": 6.2,
+            "p99_ms": 9.2,
+            "backend_counts": {
+              "48969": 5327,
+              "37579": 5327,
+              "50749": 5326
+            },
+            "rss_kib": 6312,
+            "file_descriptors": 56,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "least_connections",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 29,
+      "cleanup_seconds": 0.001,
+      "completed": 101351,
+      "errors": {},
+      "attempts": 101351,
+      "error_rate": 0.0,
+      "seconds": 20.002,
+      "requests_per_second": 5067.0,
+      "p50_ms": 4.8,
+      "p95_ms": 8.3,
+      "p99_ms": 15.1,
+      "backend_counts": {
+        "backend-1": 33794,
+        "backend-3": 33738,
+        "backend-2": 33819
+      },
+      "samples": [
+        {
+          "phase": "least_connections",
+          "elapsed_seconds": 20.001,
+          "completed": 101351,
+          "errors": {},
+          "attempts": 101351,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5067.3,
+          "p50_ms": 4.8,
+          "p95_ms": 8.3,
+          "p99_ms": 15.1,
+          "backend_counts": {
+            "50749": 33794,
+            "37579": 33738,
+            "48969": 33819
+          },
+          "rss_kib": 6632,
+          "file_descriptors": 50,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "least_connections",
+      "repeat": 1,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 23,
+        "cleanup_seconds": 0.001,
+        "completed": 15725,
+        "errors": {},
+        "attempts": 15725,
+        "error_rate": 0.0,
+        "seconds": 3.005,
+        "requests_per_second": 5232.6,
+        "p50_ms": 4.7,
+        "p95_ms": 6.8,
+        "p99_ms": 11.0,
+        "backend_counts": {
+          "50749": 5268,
+          "37579": 5231,
+          "48969": 5226
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 15725,
+            "errors": {},
+            "attempts": 15725,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5239.9,
+            "p50_ms": 4.7,
+            "p95_ms": 6.8,
+            "p99_ms": 11.0,
+            "backend_counts": {
+              "50749": 5268,
+              "37579": 5231,
+              "48969": 5226
+            },
+            "rss_kib": 6624,
+            "file_descriptors": 50,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "weighted_least_connections",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 28,
+      "cleanup_seconds": 0.001,
+      "completed": 102256,
+      "errors": {},
+      "attempts": 102256,
+      "error_rate": 0.0,
+      "seconds": 20.005,
+      "requests_per_second": 5111.5,
+      "p50_ms": 4.8,
+      "p95_ms": 7.5,
+      "p99_ms": 14.3,
+      "backend_counts": {
+        "backend-1": 34093,
+        "backend-3": 34057,
+        "backend-2": 34106
+      },
+      "samples": [
+        {
+          "phase": "weighted_least_connections",
+          "elapsed_seconds": 20.002,
+          "completed": 102256,
+          "errors": {},
+          "attempts": 102256,
+          "error_rate": 0.0,
+          "seconds": 20.002,
+          "requests_per_second": 5112.4,
+          "p50_ms": 4.8,
+          "p95_ms": 7.5,
+          "p99_ms": 14.3,
+          "backend_counts": {
+            "50749": 34093,
+            "37579": 34057,
+            "48969": 34106
+          },
+          "rss_kib": 6536,
+          "file_descriptors": 48,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "weighted_least_connections",
+      "repeat": 1,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 21,
+        "cleanup_seconds": 0.0,
+        "completed": 15308,
+        "errors": {},
+        "attempts": 15308,
+        "error_rate": 0.0,
+        "seconds": 3.006,
+        "requests_per_second": 5093.1,
+        "p50_ms": 4.8,
+        "p95_ms": 7.2,
+        "p99_ms": 14.7,
+        "backend_counts": {
+          "50749": 5089,
+          "48969": 5117,
+          "37579": 5102
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.004,
+            "completed": 15308,
+            "errors": {},
+            "attempts": 15308,
+            "error_rate": 0.0,
+            "seconds": 3.004,
+            "requests_per_second": 5096.4,
+            "p50_ms": 4.8,
+            "p95_ms": 7.2,
+            "p99_ms": 14.7,
+            "backend_counts": {
+              "50749": 5089,
+              "48969": 5117,
+              "37579": 5102
+            },
+            "rss_kib": 6516,
+            "file_descriptors": 38,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ip_hash",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 27,
+      "cleanup_seconds": 0.001,
+      "completed": 102794,
+      "errors": {},
+      "attempts": 102794,
+      "error_rate": 0.0,
+      "seconds": 20.008,
+      "requests_per_second": 5137.6,
+      "p50_ms": 4.8,
+      "p95_ms": 7.6,
+      "p99_ms": 12.3,
+      "backend_counts": {
+        "backend-3": 44988,
+        "backend-2": 32116,
+        "backend-1": 25690
+      },
+      "samples": [
+        {
+          "phase": "ip_hash",
+          "elapsed_seconds": 20.001,
+          "completed": 102794,
+          "errors": {},
+          "attempts": 102794,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5139.3,
+          "p50_ms": 4.8,
+          "p95_ms": 7.6,
+          "p99_ms": 12.3,
+          "backend_counts": {
+            "37579": 44988,
+            "48969": 32116,
+            "50749": 25690
+          },
+          "rss_kib": 6312,
+          "file_descriptors": 38,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "ip_hash",
+      "repeat": 1,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 25,
+        "cleanup_seconds": 0.001,
+        "completed": 16002,
+        "errors": {},
+        "attempts": 16002,
+        "error_rate": 0.0,
+        "seconds": 3.004,
+        "requests_per_second": 5327.6,
+        "p50_ms": 4.8,
+        "p95_ms": 6.2,
+        "p99_ms": 8.9,
+        "backend_counts": {
+          "48969": 5005,
+          "37579": 7000,
+          "50749": 3997
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16002,
+            "errors": {},
+            "attempts": 16002,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5331.8,
+            "p50_ms": 4.8,
+            "p95_ms": 6.2,
+            "p99_ms": 8.9,
+            "backend_counts": {
+              "48969": 5005,
+              "37579": 7000,
+              "50749": 3997
+            },
+            "rss_kib": 6296,
+            "file_descriptors": 38,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "consistent_hash",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 31,
+      "cleanup_seconds": 0.001,
+      "completed": 105095,
+      "errors": {},
+      "attempts": 105095,
+      "error_rate": 0.0,
+      "seconds": 20.004,
+      "requests_per_second": 5253.8,
+      "p50_ms": 4.7,
+      "p95_ms": 7.2,
+      "p99_ms": 11.6,
+      "backend_counts": {
+        "backend-3": 42699,
+        "backend-2": 26274,
+        "backend-1": 36122
+      },
+      "samples": [
+        {
+          "phase": "consistent_hash",
+          "elapsed_seconds": 20.001,
+          "completed": 105095,
+          "errors": {},
+          "attempts": 105095,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5254.5,
+          "p50_ms": 4.7,
+          "p95_ms": 7.2,
+          "p99_ms": 11.6,
+          "backend_counts": {
+            "37579": 42699,
+            "48969": 26274,
+            "50749": 36122
+          },
+          "rss_kib": 6512,
+          "file_descriptors": 52,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "consistent_hash",
+      "repeat": 1,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 27,
+        "cleanup_seconds": 0.001,
+        "completed": 13301,
+        "errors": {},
+        "attempts": 13301,
+        "error_rate": 0.0,
+        "seconds": 3.004,
+        "requests_per_second": 4428.1,
+        "p50_ms": 5.0,
+        "p95_ms": 11.5,
+        "p99_ms": 17.2,
+        "backend_counts": {
+          "50749": 4571,
+          "37579": 5408,
+          "48969": 3322
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 13301,
+            "errors": {},
+            "attempts": 13301,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 4431.8,
+            "p50_ms": 5.0,
+            "p95_ms": 11.5,
+            "p99_ms": 17.2,
+            "backend_counts": {
+              "50749": 4571,
+              "37579": 5408,
+              "48969": 3322
+            },
+            "rss_kib": 6452,
+            "file_descriptors": 58,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "smooth_weighted_round_robin",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 31,
+      "cleanup_seconds": 0.001,
+      "completed": 99855,
+      "errors": {},
+      "attempts": 99855,
+      "error_rate": 0.0,
+      "seconds": 20.001,
+      "requests_per_second": 4992.4,
+      "p50_ms": 4.8,
+      "p95_ms": 8.6,
+      "p99_ms": 15.5,
+      "backend_counts": {
+        "backend-1": 33285,
+        "backend-2": 33285,
+        "backend-3": 33285
+      },
+      "samples": [
+        {
+          "phase": "smooth_weighted_round_robin",
+          "elapsed_seconds": 20.001,
+          "completed": 99855,
+          "errors": {},
+          "attempts": 99855,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 4992.5,
+          "p50_ms": 4.8,
+          "p95_ms": 8.6,
+          "p99_ms": 15.5,
+          "backend_counts": {
+            "50749": 33285,
+            "48969": 33285,
+            "37579": 33285
+          },
+          "rss_kib": 6360,
+          "file_descriptors": 66,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "smooth_weighted_round_robin",
+      "repeat": 2,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 20,
+        "cleanup_seconds": 0.0,
+        "completed": 16109,
+        "errors": {},
+        "attempts": 16109,
+        "error_rate": 0.0,
+        "seconds": 3.002,
+        "requests_per_second": 5366.8,
+        "p50_ms": 4.8,
+        "p95_ms": 6.0,
+        "p99_ms": 7.8,
+        "backend_counts": {
+          "48969": 5370,
+          "37579": 5370,
+          "50749": 5369
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16109,
+            "errors": {},
+            "attempts": 16109,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5367.7,
+            "p50_ms": 4.8,
+            "p95_ms": 6.0,
+            "p99_ms": 7.8,
+            "backend_counts": {
+              "48969": 5370,
+              "37579": 5370,
+              "50749": 5369
+            },
+            "rss_kib": 6312,
+            "file_descriptors": 40,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "least_connections",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 28,
+      "cleanup_seconds": 0.0,
+      "completed": 126714,
+      "errors": {},
+      "attempts": 126714,
+      "error_rate": 0.0,
+      "seconds": 20.002,
+      "requests_per_second": 6335.2,
+      "p50_ms": 4.0,
+      "p95_ms": 5.7,
+      "p99_ms": 8.5,
+      "backend_counts": {
+        "backend-1": 42220,
+        "backend-2": 42283,
+        "backend-3": 42211
+      },
+      "samples": [
+        {
+          "phase": "least_connections",
+          "elapsed_seconds": 20.001,
+          "completed": 126714,
+          "errors": {},
+          "attempts": 126714,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 6335.4,
+          "p50_ms": 4.0,
+          "p95_ms": 5.7,
+          "p99_ms": 8.5,
+          "backend_counts": {
+            "50749": 42220,
+            "48969": 42283,
+            "37579": 42211
+          },
+          "rss_kib": 6488,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "least_connections",
+      "repeat": 2,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 23,
+        "cleanup_seconds": 0.001,
+        "completed": 12811,
+        "errors": {},
+        "attempts": 12811,
+        "error_rate": 0.0,
+        "seconds": 3.009,
+        "requests_per_second": 4257.2,
+        "p50_ms": 4.9,
+        "p95_ms": 12.2,
+        "p99_ms": 20.4,
+        "backend_counts": {
+          "37579": 4274,
+          "48969": 4264,
+          "50749": 4273
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 12811,
+            "errors": {},
+            "attempts": 12811,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 4268.8,
+            "p50_ms": 4.9,
+            "p95_ms": 12.2,
+            "p99_ms": 20.4,
+            "backend_counts": {
+              "37579": 4274,
+              "48969": 4264,
+              "50749": 4273
+            },
+            "rss_kib": 6488,
+            "file_descriptors": 48,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "weighted_least_connections",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 25,
+      "cleanup_seconds": 0.001,
+      "completed": 94193,
+      "errors": {},
+      "attempts": 94193,
+      "error_rate": 0.0,
+      "seconds": 20.002,
+      "requests_per_second": 4709.2,
+      "p50_ms": 4.8,
+      "p95_ms": 11.4,
+      "p99_ms": 17.1,
+      "backend_counts": {
+        "backend-2": 31409,
+        "backend-1": 31390,
+        "backend-3": 31394
+      },
+      "samples": [
+        {
+          "phase": "weighted_least_connections",
+          "elapsed_seconds": 20.001,
+          "completed": 94193,
+          "errors": {},
+          "attempts": 94193,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 4709.3,
+          "p50_ms": 4.8,
+          "p95_ms": 11.4,
+          "p99_ms": 17.1,
+          "backend_counts": {
+            "48969": 31409,
+            "50749": 31390,
+            "37579": 31394
+          },
+          "rss_kib": 6416,
+          "file_descriptors": 46,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "weighted_least_connections",
+      "repeat": 2,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 22,
+        "cleanup_seconds": 0.001,
+        "completed": 13079,
+        "errors": {},
+        "attempts": 13079,
+        "error_rate": 0.0,
+        "seconds": 3.006,
+        "requests_per_second": 4350.9,
+        "p50_ms": 5.1,
+        "p95_ms": 11.7,
+        "p99_ms": 19.1,
+        "backend_counts": {
+          "48969": 4342,
+          "37579": 4362,
+          "50749": 4375
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.004,
+            "completed": 13079,
+            "errors": {},
+            "attempts": 13079,
+            "error_rate": 0.0,
+            "seconds": 3.004,
+            "requests_per_second": 4354.6,
+            "p50_ms": 5.1,
+            "p95_ms": 11.7,
+            "p99_ms": 19.1,
+            "backend_counts": {
+              "48969": 4342,
+              "37579": 4362,
+              "50749": 4375
+            },
+            "rss_kib": 6420,
+            "file_descriptors": 38,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ip_hash",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 16,
+      "cleanup_seconds": 0.001,
+      "completed": 102954,
+      "errors": {},
+      "attempts": 102954,
+      "error_rate": 0.0,
+      "seconds": 20.002,
+      "requests_per_second": 5147.2,
+      "p50_ms": 4.7,
+      "p95_ms": 8.2,
+      "p99_ms": 13.1,
+      "backend_counts": {
+        "backend-3": 45045,
+        "backend-2": 32178,
+        "backend-1": 25731
+      },
+      "samples": [
+        {
+          "phase": "ip_hash",
+          "elapsed_seconds": 20.001,
+          "completed": 102954,
+          "errors": {},
+          "attempts": 102954,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5147.5,
+          "p50_ms": 4.7,
+          "p95_ms": 8.2,
+          "p99_ms": 13.1,
+          "backend_counts": {
+            "37579": 45045,
+            "48969": 32178,
+            "50749": 25731
+          },
+          "rss_kib": 6536,
+          "file_descriptors": 38,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "ip_hash",
+      "repeat": 2,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 23,
+        "cleanup_seconds": 0.001,
+        "completed": 16304,
+        "errors": {},
+        "attempts": 16304,
+        "error_rate": 0.0,
+        "seconds": 3.003,
+        "requests_per_second": 5428.4,
+        "p50_ms": 4.6,
+        "p95_ms": 6.4,
+        "p99_ms": 9.9,
+        "backend_counts": {
+          "37579": 7133,
+          "48969": 5097,
+          "50749": 4074
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16304,
+            "errors": {},
+            "attempts": 16304,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5432.5,
+            "p50_ms": 4.6,
+            "p95_ms": 6.4,
+            "p99_ms": 9.9,
+            "backend_counts": {
+              "37579": 7133,
+              "48969": 5097,
+              "50749": 4074
+            },
+            "rss_kib": 6528,
+            "file_descriptors": 48,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "consistent_hash",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 22,
+      "cleanup_seconds": 0.001,
+      "completed": 100514,
+      "errors": {},
+      "attempts": 100514,
+      "error_rate": 0.0,
+      "seconds": 20.012,
+      "requests_per_second": 5022.6,
+      "p50_ms": 4.7,
+      "p95_ms": 8.9,
+      "p99_ms": 14.7,
+      "backend_counts": {
+        "backend-3": 40817,
+        "backend-2": 25129,
+        "backend-1": 34568
+      },
+      "samples": [
+        {
+          "phase": "consistent_hash",
+          "elapsed_seconds": 20.001,
+          "completed": 100514,
+          "errors": {},
+          "attempts": 100514,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5025.4,
+          "p50_ms": 4.7,
+          "p95_ms": 8.9,
+          "p99_ms": 14.7,
+          "backend_counts": {
+            "37579": 40817,
+            "48969": 25129,
+            "50749": 34568
+          },
+          "rss_kib": 6520,
+          "file_descriptors": 36,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "consistent_hash",
+      "repeat": 2,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 28,
+        "cleanup_seconds": 0.001,
+        "completed": 13344,
+        "errors": {},
+        "attempts": 13344,
+        "error_rate": 0.0,
+        "seconds": 3.005,
+        "requests_per_second": 4440.0,
+        "p50_ms": 4.9,
+        "p95_ms": 11.6,
+        "p99_ms": 18.4,
+        "backend_counts": {
+          "37579": 5423,
+          "50749": 4587,
+          "48969": 3334
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.002,
+            "completed": 13344,
+            "errors": {},
+            "attempts": 13344,
+            "error_rate": 0.0,
+            "seconds": 3.002,
+            "requests_per_second": 4445.6,
+            "p50_ms": 4.9,
+            "p95_ms": 11.6,
+            "p99_ms": 18.4,
+            "backend_counts": {
+              "37579": 5423,
+              "50749": 4587,
+              "48969": 3334
+            },
+            "rss_kib": 6512,
+            "file_descriptors": 52,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "round_robin",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 26,
+      "cleanup_seconds": 0.001,
+      "completed": 104150,
+      "errors": {},
+      "attempts": 104150,
+      "error_rate": 0.0,
+      "seconds": 20.009,
+      "requests_per_second": 5205.1,
+      "p50_ms": 4.7,
+      "p95_ms": 8.2,
+      "p99_ms": 14.1,
+      "backend_counts": {
+        "backend-1": 34717,
+        "backend-2": 34717,
+        "backend-3": 34716
+      },
+      "samples": [
+        {
+          "phase": "round_robin",
+          "elapsed_seconds": 20.001,
+          "completed": 104150,
+          "errors": {},
+          "attempts": 104150,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5207.2,
+          "p50_ms": 4.7,
+          "p95_ms": 8.2,
+          "p99_ms": 14.1,
+          "backend_counts": {
+            "50749": 34717,
+            "48969": 34717,
+            "37579": 34716
+          },
+          "rss_kib": 6528,
+          "file_descriptors": 54,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "round_robin",
+      "repeat": 2,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 29,
+        "cleanup_seconds": 0.001,
+        "completed": 13221,
+        "errors": {},
+        "attempts": 13221,
+        "error_rate": 0.0,
+        "seconds": 3.008,
+        "requests_per_second": 4395.8,
+        "p50_ms": 4.9,
+        "p95_ms": 12.4,
+        "p99_ms": 19.3,
+        "backend_counts": {
+          "48969": 4407,
+          "50749": 4407,
+          "37579": 4407
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 13221,
+            "errors": {},
+            "attempts": 13221,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 4405.3,
+            "p50_ms": 4.9,
+            "p95_ms": 12.4,
+            "p99_ms": 19.3,
+            "backend_counts": {
+              "48969": 4407,
+              "50749": 4407,
+              "37579": 4407
+            },
+            "rss_kib": 6420,
+            "file_descriptors": 54,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "least_connections",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 27,
+      "cleanup_seconds": 0.001,
+      "completed": 106582,
+      "errors": {},
+      "attempts": 106582,
+      "error_rate": 0.0,
+      "seconds": 20.013,
+      "requests_per_second": 5325.7,
+      "p50_ms": 4.7,
+      "p95_ms": 6.8,
+      "p99_ms": 11.4,
+      "backend_counts": {
+        "backend-1": 35536,
+        "backend-3": 35539,
+        "backend-2": 35507
+      },
+      "samples": [
+        {
+          "phase": "least_connections",
+          "elapsed_seconds": 20.001,
+          "completed": 106582,
+          "errors": {},
+          "attempts": 106582,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5328.8,
+          "p50_ms": 4.7,
+          "p95_ms": 6.8,
+          "p99_ms": 11.4,
+          "backend_counts": {
+            "50749": 35536,
+            "37579": 35539,
+            "48969": 35507
+          },
+          "rss_kib": 6448,
+          "file_descriptors": 54,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "least_connections",
+      "repeat": 3,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 29,
+        "cleanup_seconds": 0.001,
+        "completed": 15402,
+        "errors": {},
+        "attempts": 15402,
+        "error_rate": 0.0,
+        "seconds": 3.006,
+        "requests_per_second": 5123.8,
+        "p50_ms": 4.7,
+        "p95_ms": 8.5,
+        "p99_ms": 12.0,
+        "backend_counts": {
+          "50749": 5154,
+          "37579": 5140,
+          "48969": 5108
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 15402,
+            "errors": {},
+            "attempts": 15402,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5132.2,
+            "p50_ms": 4.7,
+            "p95_ms": 8.5,
+            "p99_ms": 12.0,
+            "backend_counts": {
+              "50749": 5154,
+              "37579": 5140,
+              "48969": 5108
+            },
+            "rss_kib": 6444,
+            "file_descriptors": 46,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "weighted_least_connections",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 30,
+      "cleanup_seconds": 0.001,
+      "completed": 103256,
+      "errors": {},
+      "attempts": 103256,
+      "error_rate": 0.0,
+      "seconds": 20.005,
+      "requests_per_second": 5161.5,
+      "p50_ms": 4.7,
+      "p95_ms": 7.9,
+      "p99_ms": 13.4,
+      "backend_counts": {
+        "backend-1": 34429,
+        "backend-2": 34410,
+        "backend-3": 34417
+      },
+      "samples": [
+        {
+          "phase": "weighted_least_connections",
+          "elapsed_seconds": 20.001,
+          "completed": 103256,
+          "errors": {},
+          "attempts": 103256,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5162.5,
+          "p50_ms": 4.7,
+          "p95_ms": 7.9,
+          "p99_ms": 13.4,
+          "backend_counts": {
+            "50749": 34429,
+            "48969": 34410,
+            "37579": 34417
+          },
+          "rss_kib": 6504,
+          "file_descriptors": 46,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "weighted_least_connections",
+      "repeat": 3,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 22,
+        "cleanup_seconds": 0.001,
+        "completed": 16202,
+        "errors": {},
+        "attempts": 16202,
+        "error_rate": 0.0,
+        "seconds": 3.014,
+        "requests_per_second": 5376.3,
+        "p50_ms": 4.7,
+        "p95_ms": 6.1,
+        "p99_ms": 10.2,
+        "backend_counts": {
+          "48969": 5394,
+          "50749": 5415,
+          "37579": 5393
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16202,
+            "errors": {},
+            "attempts": 16202,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5398.8,
+            "p50_ms": 4.7,
+            "p95_ms": 6.1,
+            "p99_ms": 10.2,
+            "backend_counts": {
+              "48969": 5394,
+              "50749": 5415,
+              "37579": 5393
+            },
+            "rss_kib": 6496,
+            "file_descriptors": 28,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ip_hash",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 29,
+      "cleanup_seconds": 0.001,
+      "completed": 109675,
+      "errors": {},
+      "attempts": 109675,
+      "error_rate": 0.0,
+      "seconds": 20.002,
+      "requests_per_second": 5483.3,
+      "p50_ms": 4.6,
+      "p95_ms": 6.1,
+      "p99_ms": 9.8,
+      "backend_counts": {
+        "backend-3": 47986,
+        "backend-2": 34272,
+        "backend-1": 27417
+      },
+      "samples": [
+        {
+          "phase": "ip_hash",
+          "elapsed_seconds": 20.001,
+          "completed": 109675,
+          "errors": {},
+          "attempts": 109675,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5483.4,
+          "p50_ms": 4.6,
+          "p95_ms": 6.1,
+          "p99_ms": 9.8,
+          "backend_counts": {
+            "37579": 47986,
+            "48969": 34272,
+            "50749": 27417
+          },
+          "rss_kib": 6404,
+          "file_descriptors": 52,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "ip_hash",
+      "repeat": 3,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 32,
+        "cleanup_seconds": 0.001,
+        "completed": 14829,
+        "errors": {},
+        "attempts": 14829,
+        "error_rate": 0.0,
+        "seconds": 3.01,
+        "requests_per_second": 4926.0,
+        "p50_ms": 4.7,
+        "p95_ms": 9.8,
+        "p99_ms": 15.0,
+        "backend_counts": {
+          "48969": 4632,
+          "37579": 6486,
+          "50749": 3711
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 14829,
+            "errors": {},
+            "attempts": 14829,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 4941.1,
+            "p50_ms": 4.7,
+            "p95_ms": 9.8,
+            "p99_ms": 15.0,
+            "backend_counts": {
+              "48969": 4632,
+              "37579": 6486,
+              "50749": 3711
+            },
+            "rss_kib": 6396,
+            "file_descriptors": 64,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "consistent_hash",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 27,
+      "cleanup_seconds": 0.001,
+      "completed": 108271,
+      "errors": {},
+      "attempts": 108271,
+      "error_rate": 0.0,
+      "seconds": 20.01,
+      "requests_per_second": 5410.9,
+      "p50_ms": 4.7,
+      "p95_ms": 6.4,
+      "p99_ms": 10.3,
+      "backend_counts": {
+        "backend-3": 43999,
+        "backend-2": 27058,
+        "backend-1": 37214
+      },
+      "samples": [
+        {
+          "phase": "consistent_hash",
+          "elapsed_seconds": 20.001,
+          "completed": 108271,
+          "errors": {},
+          "attempts": 108271,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5413.2,
+          "p50_ms": 4.7,
+          "p95_ms": 6.4,
+          "p99_ms": 10.3,
+          "backend_counts": {
+            "37579": 43999,
+            "48969": 27058,
+            "50749": 37214
+          },
+          "rss_kib": 6540,
+          "file_descriptors": 54,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "consistent_hash",
+      "repeat": 3,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 26,
+        "cleanup_seconds": 0.001,
+        "completed": 16371,
+        "errors": {},
+        "attempts": 16371,
+        "error_rate": 0.0,
+        "seconds": 3.006,
+        "requests_per_second": 5446.2,
+        "p50_ms": 4.7,
+        "p95_ms": 6.2,
+        "p99_ms": 9.1,
+        "backend_counts": {
+          "50749": 5627,
+          "37579": 6651,
+          "48969": 4093
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16371,
+            "errors": {},
+            "attempts": 16371,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5455.1,
+            "p50_ms": 4.7,
+            "p95_ms": 6.2,
+            "p99_ms": 9.1,
+            "backend_counts": {
+              "50749": 5627,
+              "37579": 6651,
+              "48969": 4093
+            },
+            "rss_kib": 6468,
+            "file_descriptors": 50,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "round_robin",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 21,
+      "cleanup_seconds": 0.001,
+      "completed": 107403,
+      "errors": {},
+      "attempts": 107403,
+      "error_rate": 0.0,
+      "seconds": 20.008,
+      "requests_per_second": 5368.0,
+      "p50_ms": 4.7,
+      "p95_ms": 6.5,
+      "p99_ms": 10.3,
+      "backend_counts": {
+        "backend-1": 35801,
+        "backend-3": 35801,
+        "backend-2": 35801
+      },
+      "samples": [
+        {
+          "phase": "round_robin",
+          "elapsed_seconds": 20.001,
+          "completed": 107403,
+          "errors": {},
+          "attempts": 107403,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5369.9,
+          "p50_ms": 4.7,
+          "p95_ms": 6.5,
+          "p99_ms": 10.3,
+          "backend_counts": {
+            "50749": 35801,
+            "37579": 35801,
+            "48969": 35801
+          },
+          "rss_kib": 6584,
+          "file_descriptors": 44,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "round_robin",
+      "repeat": 3,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 25,
+        "cleanup_seconds": 0.001,
+        "completed": 16360,
+        "errors": {},
+        "attempts": 16360,
+        "error_rate": 0.0,
+        "seconds": 3.013,
+        "requests_per_second": 5430.3,
+        "p50_ms": 4.7,
+        "p95_ms": 5.7,
+        "p99_ms": 9.0,
+        "backend_counts": {
+          "48969": 5453,
+          "37579": 5454,
+          "50749": 5453
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16360,
+            "errors": {},
+            "attempts": 16360,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5451.2,
+            "p50_ms": 4.7,
+            "p95_ms": 5.7,
+            "p99_ms": 9.0,
+            "backend_counts": {
+              "48969": 5453,
+              "37579": 5454,
+              "50749": 5453
+            },
+            "rss_kib": 6544,
+            "file_descriptors": 36,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "smooth_weighted_round_robin",
+      "clients": 32,
+      "requested_seconds": 20,
+      "censored_at_deadline": 31,
+      "cleanup_seconds": 0.001,
+      "completed": 106918,
+      "errors": {},
+      "attempts": 106918,
+      "error_rate": 0.0,
+      "seconds": 20.003,
+      "requests_per_second": 5345.1,
+      "p50_ms": 4.7,
+      "p95_ms": 6.6,
+      "p99_ms": 10.5,
+      "backend_counts": {
+        "backend-3": 35639,
+        "backend-2": 35640,
+        "backend-1": 35639
+      },
+      "samples": [
+        {
+          "phase": "smooth_weighted_round_robin",
+          "elapsed_seconds": 20.001,
+          "completed": 106918,
+          "errors": {},
+          "attempts": 106918,
+          "error_rate": 0.0,
+          "seconds": 20.001,
+          "requests_per_second": 5345.6,
+          "p50_ms": 4.7,
+          "p95_ms": 6.6,
+          "p99_ms": 10.5,
+          "backend_counts": {
+            "37579": 35639,
+            "48969": 35640,
+            "50749": 35639
+          },
+          "rss_kib": 6548,
+          "file_descriptors": 64,
+          "nf_conntrack_count": 0,
+          "nf_conntrack_max": 262144,
+          "network_namespace": "net:[4026532413]"
+        }
+      ],
+      "algorithm": "smooth_weighted_round_robin",
+      "repeat": 3,
+      "warmup": {
+        "name": "warmup",
+        "clients": 32,
+        "requested_seconds": 3,
+        "censored_at_deadline": 28,
+        "cleanup_seconds": 0.001,
+        "completed": 16565,
+        "errors": {},
+        "attempts": 16565,
+        "error_rate": 0.0,
+        "seconds": 3.012,
+        "requests_per_second": 5500.5,
+        "p50_ms": 4.6,
+        "p95_ms": 5.9,
+        "p99_ms": 8.5,
+        "backend_counts": {
+          "48969": 5522,
+          "37579": 5522,
+          "50749": 5521
+        },
+        "samples": [
+          {
+            "phase": "warmup",
+            "elapsed_seconds": 3.001,
+            "completed": 16565,
+            "errors": {},
+            "attempts": 16565,
+            "error_rate": 0.0,
+            "seconds": 3.001,
+            "requests_per_second": 5519.3,
+            "p50_ms": 4.6,
+            "p95_ms": 5.9,
+            "p99_ms": 8.5,
+            "backend_counts": {
+              "48969": 5522,
+              "37579": 5522,
+              "50749": 5521
+            },
+            "rss_kib": 6536,
+            "file_descriptors": 48,
+            "nf_conntrack_count": 0,
+            "nf_conntrack_max": 262144,
+            "network_namespace": "net:[4026532413]"
+          }
+        ]
+      }
+    }
+  ],
+  "passed": true,
+  "logs_directory": "/mnt/c/Users/User/Desktop/RustProjects/rustbalancer/benches/results/20261207-061855-750961Z/algorithms-logs",
+  "median_of_runs": {
+    "round_robin": {
+      "requests_per_second": 5205.1,
+      "p50_ms": 4.7,
+      "p95_ms": 8.2,
+      "p99_ms": 14.1
+    },
+    "smooth_weighted_round_robin": {
+      "requests_per_second": 4992.4,
+      "p50_ms": 4.8,
+      "p95_ms": 8.6,
+      "p99_ms": 15.5
+    },
+    "least_connections": {
+      "requests_per_second": 5325.7,
+      "p50_ms": 4.7,
+      "p95_ms": 6.8,
+      "p99_ms": 11.4
+    },
+    "weighted_least_connections": {
+      "requests_per_second": 5111.5,
+      "p50_ms": 4.8,
+      "p95_ms": 7.9,
+      "p99_ms": 14.3
+    },
+    "ip_hash": {
+      "requests_per_second": 5147.2,
+      "p50_ms": 4.7,
+      "p95_ms": 7.6,
+      "p99_ms": 12.3
+    },
+    "consistent_hash": {
+      "requests_per_second": 5253.8,
+      "p50_ms": 4.7,
+      "p95_ms": 7.2,
+      "p99_ms": 11.6
+    }
+  },
+  "failures": []
+}
