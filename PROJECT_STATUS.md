@@ -209,6 +209,17 @@ Local command logs are under `target/verification/` (ignored by Git).
   The `origin` remote still points to GitLab; `github` is a separate remote.
   GitHub-hosted CI execution is separate from the already-passed local checks.
 
+## README benchmark summary (2026-12-07)
+
+- Added the completed 2026-12-06 HTTP and six-algorithm TCP benchmark tables
+  near the top of README.md for the GitHub repository landing page. Included
+  workload settings, raw-data/report links, overload interpretation, short
+  Soak scope and the Modern Standby interruption.
+- This is a documentation-only change; no workloads were rerun and no new
+  performance measurements or Rust/Cargo changes were introduced.
+- Checked all nine table rows against the saved JSON, verified the local
+  report/data links and section placement, and passed `git diff --check`.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.

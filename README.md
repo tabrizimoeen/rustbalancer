@@ -10,6 +10,57 @@ and its [text summary](benches/results/20261206-183519-883781Z/SUMMARY.txt)
 include HTTP stress/recovery, a three-minute Soak and all six TCP algorithms.
 Download the HTML file and open it in a browser to use its charts.
 
+## Benchmark results
+
+Local run on **2026-12-06**: Linux on WSL 2, one Tokio worker, logging off,
+three loopback backends and 1 KiB response bodies. The load generator, backends
+and proxy share one machine; networking uses an isolated Linux namespace.
+
+### HTTP load, recovery and short Soak
+
+HTTP/1.1 uses persistent connections with 16 clients in the stages below.
+
+| Stage | Duration | Successful responses | Errors | Successful requests/s | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Load | 60 s | 2,072,317 | 0 | 34,537.3 | 0.7 | 1.1 |
+| Recovery after stress | 60 s | 2,089,912 | 0 | 34,830.6 | 0.7 | 1.0 |
+| Short Soak | 180 s | 6,800,493 | 0 | 37,779.7 | 0.7 | 0.9 |
+
+Stress steps use 16, 32, 64, 128 and 256 clients with a fixed **32-request
+in-flight limit**. Overload errors appear at 64 clients and above; recovery
+returns to zero errors. Stress PASS means the proxy survived overload and
+recovered, not that every overloaded request succeeded. First/last Soak RSS
+was 17,540/17,540 KiB; the three-minute run does not establish long-term
+memory stability.
+
+### TCP balancing algorithms
+
+32 clients across 32 loopback source IPs, equal backend weights, three
+20-second measurements per algorithm after 3-second warmups. Every request
+opens a new TCP connection; latency includes connection establishment and the
+complete response. Values below are medians of the three per-run statistics.
+
+| Algorithm | Successful connections/s | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| Round Robin | 5,983.8 | 6.1 | 9.1 |
+| Smooth Weighted Round Robin | 5,389.7 | 6.6 | 9.6 |
+| Least Connections | 5,124.6 | 7.2 | 11.7 |
+| Weighted Least Connections | 5,254.7 | 7.0 | 11.2 |
+| IP Hash | 5,390.7 | 7.0 | 10.2 |
+| Consistent Hash | 5,401.4 | 5.9 | 9.2 |
+
+All 18 TCP measurements passed with zero completed errors. Latency percentiles
+include successful responses only; unfinished requests at measurement deadlines
+are reported separately. Windows entered Modern Standby during the TCP suite,
+so repeat uninterrupted before interpreting differences between algorithms.
+These are **shared-host loopback measurements, not production capacity or a
+general algorithm ranking**. HTTP and TCP use different connection workloads.
+
+[HTTP raw data](benches/results/20261206-183519-883781Z/endurance.json) ·
+[TCP raw data](benches/results/20261206-183519-883781Z/algorithms.json) ·
+[Full HTML report](benches/results/20261206-183519-883781Z/REPORT.html) ·
+[Reproduce the tests](docs/performance-testing.md)
+
 ## Run the Docker Compose demo
 
 ```sh
