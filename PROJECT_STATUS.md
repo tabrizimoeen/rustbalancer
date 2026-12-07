@@ -220,6 +220,39 @@ Local command logs are under `target/verification/` (ignored by Git).
 - Checked all nine table rows against the saved JSON, verified the local
   report/data links and section placement, and passed `git diff --check`.
 
+## Bilingual issue backlog (2026-12-07)
+
+- Created English GitHub counterparts for the seven Persian GitLab optimization
+  issues. Both trackers have reciprocal links and stable mirror markers. Verified
+  all seven pairs by reading both APIs, including open state, English GitHub
+  content, backlog/priority labels and dependency references.
+- Added the paired issue workflow to AGENTS.md and documented issue mappings and
+  an unattended synchronization design in docs/issue-mirroring.md. These local
+  documentation edits have not been committed or pushed. No webhook, scheduled
+  synchronization service or Git repository mirror was configured.
+- Documentation-only: no Rust source or Cargo manifest changes, so Graphify was
+  not regenerated and no performance workload was rerun.
+- Verification: git diff --check and cargo fmt --all -- --check passed.
+  cargo check --workspace --all-targets failed with exit 101 because link.exe is
+  not available in the current Windows shell. Clippy, tests and release build
+  were not run after this prerequisite failure; no new Rust validation success
+  is claimed. The existing build environment was not modified.
+
+## One-command publication to both hosts (2026-12-07)
+
+- Configured this checkout's local Git settings with two origin push URLs
+  (GitLab and GitHub), and remote.pushDefault=origin. Fetch/pull still uses GitLab.
+  This is local dual-destination publication, not unattended server-side mirroring.
+- A dry-run succeeded, followed by one plain git push. GitLab advanced from
+  cc06e5d to 36ad843; GitHub was already current. Independently read both main
+  refs with git ls-remote and verified both equal local HEAD:
+  36ad84388b01d5ca435fe042724477c3507a120e.
+- Documented commands, partial-failure behavior and local-only scope in AGENTS.md
+  and docs/issue-mirroring.md. These documentation changes remain uncommitted.
+- No Rust/Cargo changes, new performance measurements, force pushes, issue-sync
+  service or server mirror configuration. Documentation whitespace verification
+  passed; Rust gates were not rerun for this local Git configuration change.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
