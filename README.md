@@ -7,9 +7,6 @@ Source: [GitHub](https://github.com/tabrizimoeen/rustbalancer) ·
 
 The [latest completed local test summary](benches/results/20261207-061855-750961Z/SUMMARY.txt)
 includes HTTP stress/recovery, a thirty-minute Soak and all six TCP algorithms.
-The [earlier interactive report](benches/results/20261206-183519-883781Z/REPORT.html)
-covers the separate 2026-12-06 run with a three-minute Soak; download its HTML
-and open it in a browser to use its charts.
 
 ## Benchmark results
 

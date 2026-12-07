@@ -135,17 +135,14 @@ Exit code صفر یعنی همهٔ مراحل درخواست‌شده پاس ش�
 python3 tools/performance_summary.py benches/results/نام-پوشه-اجرا
 ```
 
-برای ساخت گزارش HTML فارسی آفلاین از بنچمارک کامل و اجرای بررسی جداگانه:
+گزارش نگه‌داری‌شدهٔ پروژه مربوط به اجرای سی‌دقیقه‌ای است:
 
 ```sh
-python3 tools/performance_html.py benches/results/20261206-153539-176071Z \
-  --verification-dir benches/results/20261206-154738-004632Z \
-  --output benches/results/20261206-153539-176071Z/REPORT.html
+python3 tools/performance_summary.py benches/results/20261207-061855-750961Z
 ```
 
-فایل HTML نمودار قابل انتخاب نرخ اتصال و p95/p99، سهم backendها، جدول تکرارها،
-نرخ خطای مراحل HTTP و کنترل‌های کیفیت را دارد. داده‌ها داخل فایل هستند و به
-اینترنت نیاز نیست. اجرای HTTP از نوع Smoke به‌وضوح جدا برچسب می‌خورد.
+فقط `SUMMARY.txt` و سه فایل `summary.json`، `endurance.json` و `algorithms.json`
+از این اجرا نگه‌داری می‌شوند. گزارش‌ها و خروجی‌های موقت اجراهای قبلی پاک شده‌اند.
 
 Latency فقط برای پاسخ‌های موفق محاسبه می‌شود و خطاها جدا گزارش می‌شوند. histogram
 به‌جای نگهداری زمان تک‌تک درخواست‌ها، از bucket با دقت ۰٫۱ms استفاده می‌کند؛ صدک‌ها

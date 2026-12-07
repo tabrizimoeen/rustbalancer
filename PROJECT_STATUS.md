@@ -62,7 +62,11 @@ The comparison ran three repetitions per target, each with 30,000 measured reque
 | HAProxy 3.0.11 | 59,193 | 0.772 | 1.375 |
 | NGINX 1.26.3 | 49,977 | 0.828 | 1.429 |
 
-See the [raw comparison](benches/results/phase-7-comparison.json), [raw stress run](benches/results/phase-7-stress.json) and [workload](benches/README.md). Client and fixture overhead and shared-host scheduling affect the measurements. They are specific to this test and do not establish saturation or a production performance ranking.
+The earlier raw comparison and stress artifacts were removed during the
+2026-12-07 cleanup at the user's request. See the [workload](benches/README.md).
+Client and fixture overhead and shared-host scheduling affect the measurements.
+They are specific to this test and do not establish saturation or a production
+performance ranking.
 
 Docker Compose v2.39.4 validated the model. A Linux native build using the Docker build-stage file set succeeded, and a native smoke test exercised the exact Compose proxy configuration and all three labeled fixtures. The actual container build and startup could not run because the sandbox could not connect to the Docker daemon socket.
 
@@ -287,6 +291,33 @@ Local command logs are under `target/verification/` (ignored by Git).
   workspace/all-features tests, and locked workspace release build all exited
   zero. Fresh verification logs are local to WSL at
   `/tmp/rustbalancer-soak-publication-checks/`. `git diff --check` also passed.
+
+## Retain only the thirty-minute run (2026-12-07)
+
+- At the user's request, retained only the four published files from
+  `benches/results/20261207-061855-750961Z/`: SUMMARY.txt, summary.json,
+  endurance.json and algorithms.json. Removed older tracked reports, incomplete
+  runs, screenshots and temporary logs, including redundant logs/JSONL from the
+  retained run. Earlier status entries describe historical artifacts that have
+  now been removed from the current checkout; their committed versions remain
+  in Git history.
+- Removed the old HTML link from README.md, updated the performance guide to
+  use the retained text report, and limited .gitignore publication exceptions
+  to this run. Existing source, tests, tools, graph outputs, IDE preferences and
+  the pre-existing untracked docs/issue-mirroring.md were preserved.
+- Removed local build output, Python bytecode cache and root build.log/wsl
+  scratch files. Three directories under target/verification/python remain
+  inaccessible due to filesystem permissions, including to root in WSL; their
+  contents and remaining size could not be inspected. The prior inventory
+  measured accessible target files at approximately 2.6 GiB.
+- Documentation/artifact cleanup only: no Rust or Cargo changes and no graph
+  regeneration. The complete Rust gates passed immediately before this cleanup
+  in the preceding publication preparation. They were not rebuilt after
+  deleting target, to avoid recreating the removed build output.
+- Cleanup verification: formatting and staged whitespace checks passed; retained
+  JSON PASS flags and README report links were verified. Git's tracked report
+  list and the current results directory both contain only the four retained
+  files.
 
 ## Known limitations
 

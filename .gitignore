@@ -17,25 +17,10 @@
 /wsl
 
 # Keep generated runs local; publish selected completed measurements explicitly.
-/benches/results/20*/
+/benches/results/*
 !/benches/results/20261207-061855-750961Z/
 /benches/results/20261207-061855-750961Z/*
 !/benches/results/20261207-061855-750961Z/algorithms.json
 !/benches/results/20261207-061855-750961Z/endurance.json
 !/benches/results/20261207-061855-750961Z/summary.json
 !/benches/results/20261207-061855-750961Z/SUMMARY.txt
-!/benches/results/20261206-153539-176071Z/
-!/benches/results/20261206-183519-883781Z/
-/benches/results/20261206-153539-176071Z/*
-/benches/results/20261206-183519-883781Z/*
-!/benches/results/20261206-153539-176071Z/algorithms.json
-!/benches/results/20261206-153539-176071Z/summary.json
-!/benches/results/20261206-153539-176071Z/SUMMARY.txt
-!/benches/results/20261206-153539-176071Z/REPORT.html
-!/benches/results/20261206-183519-883781Z/algorithms.json
-!/benches/results/20261206-183519-883781Z/endurance.json
-!/benches/results/20261206-183519-883781Z/summary.json
-!/benches/results/20261206-183519-883781Z/SUMMARY.txt
-!/benches/results/20261206-183519-883781Z/REPORT.html
-/benches/results/2026-12-06-endurance.json
-/benches/results/2026-12-06-endurance.jsonl
