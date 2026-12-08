@@ -362,8 +362,10 @@ Local command logs are under `target/verification/` (ignored by Git).
   API after connected tracker tools became unavailable in the session. GitLab
   issue 1 could not be updated: its locally stored Git credential returned HTTP
   401 for the issue API, including a retry with PRIVATE-TOKEN authentication.
-  This is an incomplete paired update; retry the existing issue 1 when API access
-  returns, without creating another issue. The issue remains open. Source changes
+  After the user re-enabled the GitLab plugin, the existing issue 1 was updated
+  with equivalent Persian progress and its exact description was read back and
+  verified on 2026-12-08. The paired update is now complete; no duplicate issue
+  was created. The issue remains open. Source changes
   are local on codex/p1-baseline-matrix; no code push was performed for this phase.
 
 ## Known limitations
