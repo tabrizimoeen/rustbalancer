@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use http::{HeaderMap, HeaderValue, StatusCode, header};
+use http::{HeaderMap, HeaderValue, StatusCode, header, uri::Authority};
 use lb_config::HttpConfig;
 use lb_metrics::{Metrics, Snapshot};
 use lb_routing::Protocol;
@@ -20,9 +20,81 @@ use tower::ServiceExt;
 
 pub type App = Router;
 
-struct RoutingSnapshot {
+pub struct RoutingSnapshot {
     generation: u64,
-    config: Arc<HttpConfig>,
+    pub config: Arc<HttpConfig>,
+    backends: Vec<BackendEntry>,
+}
+
+struct BackendEntry {
+    protocol: Protocol,
+    authority: Authority,
+    metrics: Arc<Metrics>,
+}
+
+fn protocol_key(protocol: Protocol) -> u8 {
+    match protocol {
+        Protocol::Http1 => 0,
+        Protocol::H2c => 1,
+    }
+}
+
+impl RoutingSnapshot {
+    fn new(generation: u64, config: Arc<HttpConfig>) -> Self {
+        let mut backends: Vec<_> = config
+            .router
+            .routes()
+            .iter()
+            .flat_map(|route| {
+                route.upstreams().iter().map(move |authority| BackendEntry {
+                    protocol: route.protocol,
+                    authority: authority.clone(),
+                    metrics: Arc::new(Metrics::default()),
+                })
+            })
+            .collect();
+        backends.sort_by(|a, b| {
+            protocol_key(a.protocol)
+                .cmp(&protocol_key(b.protocol))
+                .then_with(|| a.authority.as_str().cmp(b.authority.as_str()))
+        });
+        backends.dedup_by(|a, b| a.protocol == b.protocol && a.authority == b.authority);
+        Self {
+            generation,
+            config,
+            backends,
+        }
+    }
+
+    pub fn backend(&self, protocol: Protocol, authority: &Authority) -> Option<Arc<Metrics>> {
+        self.backends
+            .binary_search_by(|entry| {
+                protocol_key(entry.protocol)
+                    .cmp(&protocol_key(protocol))
+                    .then_with(|| entry.authority.as_str().cmp(authority.as_str()))
+            })
+            .ok()
+            .map(|index| self.backends[index].metrics.clone())
+    }
+
+    fn prometheus(&self) -> String {
+        let mut text = String::new();
+        for (slot, entry) in self.backends.iter().enumerate() {
+            let protocol = if entry.protocol == Protocol::H2c {
+                "h2c"
+            } else {
+                "http1"
+            };
+            text.push_str(
+                &entry
+                    .metrics
+                    .snapshot()
+                    .transfer
+                    .prometheus(&format!("backend_slot=\"{slot}\",protocol=\"{protocol}\"")),
+            );
+        }
+        text
+    }
 }
 
 #[derive(Clone)]
@@ -42,10 +114,7 @@ impl Management {
     pub fn new(config: Arc<HttpConfig>, source: Option<PathBuf>, metrics: Arc<Metrics>) -> Self {
         Self {
             inner: Arc::new(Shared {
-                routing: ArcSwap::from_pointee(RoutingSnapshot {
-                    generation: 1,
-                    config,
-                }),
+                routing: ArcSwap::from_pointee(RoutingSnapshot::new(1, config)),
                 source,
                 reload_slot: Arc::new(Semaphore::new(1)),
                 started: Instant::now(),
@@ -56,6 +125,10 @@ impl Management {
 
     pub fn config(&self) -> Arc<HttpConfig> {
         Arc::clone(&self.inner.routing.load().config)
+    }
+
+    pub fn routing(&self) -> Arc<RoutingSnapshot> {
+        self.inner.routing.load_full()
     }
 
     pub fn health_router(auth: AdminAuth) -> Router {
@@ -193,6 +266,14 @@ struct Status {
     tls: bool,
     reload_enabled: bool,
     metrics: Snapshot,
+    backend_slots: Vec<BackendSlot>,
+}
+
+#[derive(Serialize)]
+struct BackendSlot {
+    slot: usize,
+    protocol: &'static str,
+    upstream: String,
 }
 
 async fn status(State(state): State<Management>) -> Json<Status> {
@@ -204,7 +285,72 @@ async fn status(State(state): State<Management>) -> Json<Status> {
         tls: snapshot.config.tls.is_some(),
         reload_enabled: state.inner.source.is_some(),
         metrics: state.inner.metrics.snapshot(),
+        backend_slots: snapshot
+            .backends
+            .iter()
+            .enumerate()
+            .map(|(slot, entry)| BackendSlot {
+                slot,
+                protocol: if entry.protocol == Protocol::H2c {
+                    "h2c"
+                } else {
+                    "http1"
+                },
+                upstream: entry.authority.to_string(),
+            })
+            .collect(),
     })
+}
+
+#[cfg(test)]
+mod telemetry_tests {
+    use super::*;
+
+    #[test]
+    fn retired_backend_metrics_live_only_until_their_transfer_ends() {
+        let config = Arc::new(HttpConfig::parse("[http]\nlisten='127.0.0.1:0'\n[[routes]]\npath_prefix='/'\nupstream='127.0.0.1:9091'\n").unwrap());
+        let global = Arc::new(Metrics::default());
+        let manager = Management::new(config.clone(), None, global.clone());
+        let old = manager.routing();
+        let backend = old
+            .backend(Protocol::Http1, &"127.0.0.1:9091".parse().unwrap())
+            .unwrap();
+        let weak = Arc::downgrade(&backend);
+        let transfer = global.transfer(Some(backend));
+        drop(old);
+        for generation in 2..102 {
+            manager
+                .inner
+                .routing
+                .store(Arc::new(RoutingSnapshot::new(generation, config.clone())));
+            let current = manager.routing();
+            assert_eq!(current.backends.len(), 1);
+            assert!(
+                current
+                    .prometheus()
+                    .contains("transfers_active{backend_slot=\"0\",protocol=\"http1\"} 0")
+            );
+            assert!(!current.prometheus().contains("127.0.0.1"));
+        }
+        assert!(weak.upgrade().is_some());
+        assert_eq!(global.snapshot().transfer.transfers_active, 1);
+        drop(transfer);
+        assert!(weak.upgrade().is_none());
+        assert_eq!(global.snapshot().transfer.transfers_active, 0);
+    }
+
+    #[test]
+    fn protocol_separates_state_but_shared_route_destinations_share_it() {
+        let config = Arc::new(HttpConfig::parse("[http]\nlisten='127.0.0.1:0'\n[[routes]]\npath_prefix='/'\nupstream='127.0.0.1:9091'\n[[routes]]\npath_prefix='/same'\nupstream='127.0.0.1:9091'\n[[routes]]\npath_prefix='/h2'\nprotocol='h2c'\nupstream='127.0.0.1:9091'\n").unwrap());
+        let snapshot = RoutingSnapshot::new(1, config);
+        assert_eq!(snapshot.backends.len(), 2);
+        let address = "127.0.0.1:9091".parse().unwrap();
+        let http1 = snapshot.backend(Protocol::Http1, &address).unwrap();
+        let repeated = snapshot.backend(Protocol::Http1, &address).unwrap();
+        let h2 = snapshot.backend(Protocol::H2c, &address).unwrap();
+        assert!(Arc::ptr_eq(&http1, &repeated));
+        assert!(!Arc::ptr_eq(&http1, &h2));
+    }
 }
 
 #[derive(Serialize)]
@@ -247,7 +393,7 @@ async fn metrics(State(state): State<Management>) -> Response {
             header::CONTENT_TYPE,
             "text/plain; version=0.0.4; charset=utf-8",
         )],
-        state.inner.metrics.snapshot().prometheus(),
+        state.inner.metrics.snapshot().prometheus() + &state.inner.routing.load().prometheus(),
     )
         .into_response()
 }
@@ -300,10 +446,9 @@ async fn reload(State(state): State<Management>, headers: HeaderMap) -> Response
             return Err("runtime settings changed; restart required");
         }
         let generation = current.generation.saturating_add(1);
-        shared.routing.store(Arc::new(RoutingSnapshot {
-            generation,
-            config: Arc::new(next),
-        }));
+        shared
+            .routing
+            .store(Arc::new(RoutingSnapshot::new(generation, Arc::new(next))));
         shared.metrics.reload(true);
         tracing::info!(generation, "HTTP routes reloaded");
         Ok(generation)

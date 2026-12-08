@@ -1,3 +1,6 @@
+mod transfer;
+pub use transfer::{Dial, HistogramSnapshot, Transfer, TransferPart};
+
 use std::{
     fmt::Write,
     sync::atomic::{AtomicU64, Ordering::Relaxed},
@@ -5,6 +8,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Metrics {
+    telemetry: transfer::Telemetry,
     connections: AtomicU64,
     active_connections: AtomicU64,
     requests: AtomicU64,
@@ -17,6 +21,8 @@ pub struct Metrics {
 
 #[derive(serde::Serialize)]
 pub struct Snapshot {
+    #[serde(flatten)]
+    pub transfer: transfer::TelemetrySnapshot,
     pub connections: u64,
     pub active_connections: u64,
     pub requests: u64,
@@ -62,6 +68,7 @@ impl Metrics {
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
+            transfer: self.telemetry.snapshot(),
             connections: self.connections.load(Relaxed),
             active_connections: self.active_connections.load(Relaxed),
             requests: self.requests.load(Relaxed),
@@ -111,6 +118,7 @@ impl Snapshot {
                 "rustbalancer_http_reloads_total{{result=\"{result}\"}} {count}"
             );
         }
+        text.push_str(&self.transfer.prometheus(""));
         text
     }
 }

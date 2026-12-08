@@ -1,11 +1,15 @@
 mod admin_listener;
 mod body;
+mod connector;
 mod headers;
 mod security;
+#[cfg(test)]
+mod telemetry_tests;
 
 use std::{convert::Infallible, future::Future, io, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use body::{ProxyBody, bounded, full};
+use connector::ObservedConnector;
 use http::{
     HeaderValue, Method, Request, Response, StatusCode, Uri, Version, header,
     uri::{Authority, PathAndQuery},
@@ -23,7 +27,7 @@ use hyper_util::{
 };
 use lb_admin::Management;
 use lb_config::HttpConfig;
-use lb_metrics::Metrics;
+use lb_metrics::{Metrics, TransferPart};
 use lb_routing::Protocol;
 use lb_security::SecurityError;
 use security::Security;
@@ -65,8 +69,8 @@ struct Proxy {
     management: Management,
     admin: Option<lb_admin::App>,
     metrics: Arc<Metrics>,
-    http1: Client<HttpConnector, ProxyBody>,
-    http2: Client<HttpConnector, ProxyBody>,
+    http1: Client<ObservedConnector, ProxyBody>,
+    http2: Client<ObservedConnector, ProxyBody>,
     requests: Arc<Semaphore>,
 }
 
@@ -144,7 +148,10 @@ impl HttpServer {
                 .http2_max_header_list_size(16 * 1024)
                 .http2_max_send_buf_size(64 * 1024)
                 .http2_only(h2)
-                .build(connector.clone())
+                .build(ObservedConnector {
+                    inner: connector.clone(),
+                    metrics: metrics.clone(),
+                })
         };
         let requests = Arc::new(Semaphore::new(config.max_in_flight));
         Ok(Self {
@@ -324,7 +331,13 @@ async fn serve_http<T>(
         tracing::debug!(%peer, %error, "HTTP connection ended with error");
     }
     if let Ok(tunnel) = tunnel.try_recv() {
+        let mut observer = tunnel.transfer.sibling();
         let result = timeout(tunnel_timeout, tunnel.copy()).await;
+        match &result {
+            Err(_) => observer.timed_out(),
+            Ok(Err(_)) => observer.failed(),
+            Ok(Ok(_)) => observer.complete(),
+        }
         tracing::debug!(%peer, ?result, "WebSocket tunnel ended");
     }
 }
@@ -333,12 +346,22 @@ struct Tunnel {
     client: OnUpgrade,
     upstream: OnUpgrade,
     _permit: Arc<OwnedSemaphorePermit>,
+    transfer: TransferPart,
 }
 
 impl Tunnel {
-    async fn copy(self) -> Result<(u64, u64), body::BoxError> {
-        let (client, upstream) = tokio::try_join!(self.client, self.upstream)?;
-        Ok(copy_bidirectional(&mut TokioIo::new(client), &mut TokioIo::new(upstream)).await?)
+    async fn copy(mut self) -> Result<(u64, u64), body::BoxError> {
+        let result = async {
+            let (client, upstream) = tokio::try_join!(self.client, self.upstream)?;
+            Ok(copy_bidirectional(&mut TokioIo::new(client), &mut TokioIo::new(upstream)).await?)
+        }
+        .await;
+        if result.is_ok() {
+            self.transfer.complete();
+        } else {
+            self.transfer.failed();
+        }
+        result
     }
 }
 
@@ -351,8 +374,10 @@ impl Proxy {
         let path = request.uri().path();
         let admin = path == "/_rustbalancer" || path.starts_with("/_rustbalancer/");
         let _active = (!admin).then(|| self.metrics.request());
+        let started = std::time::Instant::now();
         let response = self.forward_request(request, tunnel, admin).await;
         if !admin {
+            self.metrics.observe_headers(started.elapsed());
             self.metrics.response(response.status().as_u16());
         }
         response
@@ -402,8 +427,12 @@ impl Proxy {
                 .await
                 .map(|body| body.map_err(Into::into).boxed_unsync());
         }
-        let live = self.management.config();
-        let route = match live.router.resolve(authority.host(), request.uri().path()) {
+        let live = self.management.routing();
+        let route = match live
+            .config
+            .router
+            .resolve(authority.host(), request.uri().path())
+        {
             Some(route) => route,
             None => return message(StatusCode::NOT_FOUND, "no matching route"),
         };
@@ -419,7 +448,10 @@ impl Proxy {
         }
         let permit = match self.requests.clone().try_acquire_owned() {
             Ok(permit) => Arc::new(permit),
-            Err(_) => return message(StatusCode::SERVICE_UNAVAILABLE, "proxy overloaded"),
+            Err(_) => {
+                self.metrics.capacity_rejected();
+                return message(StatusCode::SERVICE_UNAVAILABLE, "proxy overloaded");
+            }
         };
         let path = request
             .uri()
@@ -427,6 +459,9 @@ impl Proxy {
             .cloned()
             .unwrap_or_else(|| PathAndQuery::from_static("/"));
         let destination = route.select_upstream();
+        let backend = live.backend(route.protocol, destination);
+        let transfer = self.metrics.transfer(backend);
+        let mut header_part = transfer.part(false);
         let uri = match Uri::builder()
             .scheme("http")
             .authority(destination.clone())
@@ -467,20 +502,32 @@ impl Proxy {
         ] {
             parts.headers.remove(name);
         }
-        let outbound = Request::from_parts(parts, bounded(incoming, end, permit.clone()));
+        let outbound =
+            Request::from_parts(parts, bounded(incoming, end, permit.clone(), &transfer));
         let client = if h2 { &self.http2 } else { &self.http1 };
-        let mut response = match timeout_at(end, client.request(outbound)).await {
-            Ok(Ok(response)) => response,
+        let started = std::time::Instant::now();
+        let upstream_result = timeout_at(end, client.request(outbound)).await;
+        transfer.backend_headers(started.elapsed());
+        let mut response = match upstream_result {
+            Ok(Ok(response)) => {
+                header_part.complete();
+                response
+            }
             Ok(Err(error)) => {
+                transfer.failed();
                 tracing::debug!(%error, upstream = %destination, "HTTP upstream error");
                 return message(StatusCode::BAD_GATEWAY, "upstream unavailable");
             }
-            Err(_) => return message(StatusCode::GATEWAY_TIMEOUT, "upstream response timed out"),
+            Err(_) => {
+                transfer.timed_out();
+                return message(StatusCode::GATEWAY_TIMEOUT, "upstream response timed out");
+            }
         };
         let switching = response.status() == StatusCode::SWITCHING_PROTOCOLS;
         if switching {
             let Some(client) = client_upgrade.filter(|_| headers::websocket(response.headers()))
             else {
+                transfer.failed();
                 return message(StatusCode::BAD_GATEWAY, "unexpected upstream upgrade");
             };
             let upstream = upgrade::on(&mut response);
@@ -489,16 +536,19 @@ impl Proxy {
                     client,
                     upstream,
                     _permit: permit.clone(),
+                    transfer: transfer.part(false),
                 })
                 .is_err()
             {
+                self.metrics.capacity_rejected();
+                transfer.failed();
                 return message(StatusCode::SERVICE_UNAVAILABLE, "upgrade unavailable");
             }
         }
         let (mut parts, incoming) = response.into_parts();
         parts.extensions.clear();
         headers::sanitize(&mut parts.headers, switching, false);
-        Response::from_parts(parts, bounded(incoming, end, permit))
+        Response::from_parts(parts, bounded(incoming, end, permit, &transfer))
     }
 }
 

@@ -217,6 +217,17 @@ fn dashboard_is_isolated_and_reload_retains_the_last_valid_routes() {
     let metrics = exchange(admin, "GET", METRICS, &bearer());
     code(&metrics, "200");
     assert!(metrics.contains("rustbalancer_http_requests_total 5"));
+    assert!(metrics.contains("rustbalancer_http_header_seconds_count{} 5"));
+    assert!(
+        metrics.contains(
+            "rustbalancer_http_header_seconds_count{backend_slot=\"0\",protocol=\"http1\"}"
+        )
+    );
+    assert!(
+        metrics.contains(
+            "rustbalancer_http_header_seconds_count{backend_slot=\"1\",protocol=\"http1\"}"
+        )
+    );
     assert!(metrics.contains("rustbalancer_http_reloads_total{result=\"success\"} 1"));
     assert!(metrics.contains("rustbalancer_http_reloads_total{result=\"failure\"} 2"));
     upstream_task.join().unwrap();

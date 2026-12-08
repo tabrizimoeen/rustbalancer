@@ -44,6 +44,9 @@ async function refresh() {
         document.querySelector("#requests").textContent = number.format(status.metrics.requests);
         document.querySelector("#connections").textContent = number.format(status.metrics.active_connections);
         document.querySelector("#errors").textContent = number.format(status.metrics.responses[4]);
+        document.querySelector("#transfers").textContent = number.format(status.metrics.transfers_active);
+        document.querySelector("#stream-errors").textContent = number.format(
+            status.metrics.transfers_failed + status.metrics.transfers_canceled + status.metrics.transfers_timed_out);
         document.querySelector("#generation").textContent = number.format(status.generation);
         if (displayedGeneration !== status.generation) {
             await renderRoutes();
