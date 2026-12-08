@@ -319,6 +319,53 @@ Local command logs are under `target/verification/` (ignored by Git).
   list and the current results directory both contain only the four retained
   files.
 
+## Priority P1 baseline matrix, issue 1 (2026-12-08)
+
+- Read the backlog and selected P1 baseline/observability ahead of dependent P2
+  TCP selection, HTTP pools/health and P3 routing/body optimization. Per user
+  preference, future planning reads the English GitHub backlog; counterpart
+  reads are reserved for preserving edits during paired updates.
+- Added tools/baseline_http.py: nine sequential, one-factor HTTP/1.1 keep-alive
+  scenarios with rotated order and three repetitions. The runner records CPU
+  model, OS, commit, dirty paths, working-diff digest, child commands and raw
+  report paths, and preserves a failed summary on timeout/interruption.
+- Added bounded --workers/--backends options to endurance_http.py (defaults
+  remain 1/3), and Linux cumulative proxy user+system CPU seconds to resource
+  samples. Documented timing scope and limits in benches/README.md.
+- Ran 27 measurements on Intel Core i7-13700H / WSL2 in an isolated network
+  namespace. Each used five seconds of warmup and five measured seconds, with
+  max_in_flight=128. All 27 passed, with zero completed load errors. CPU samples
+  were present. Median successful RPS / median per-run p99 ms were:
+  base 19,878.6 / 2.1; workers2 18,114.2 / 1.8; workers4 16,379.4 / 2.4;
+  body16k 16,037.2 / 2.7; body64k 9,382.0 / 3.9; clients1 1,005.2 / 1.8;
+  clients64 19,568.7 / 8.4; backends1 16,374.8 / 2.8;
+  backends8 20,100.9 / 2.0. Baseline is 1 worker, 1 KiB, 16 clients, 3 backends.
+- These short exploratory measurements establish harness coverage; they do not
+  establish a performance improvement, statistical significance or a preferred
+  worker count. Client/backend CPU and host suspend were not independently
+  profiled. HTTP/2, TLS, slow backends, allocation/CPU call-stack profiles and
+  instrumentation overhead remain open in issue 1; issue 1 is not complete.
+- Raw reports and logs remain outside the repository at
+  /home/user/.cache/rustbalancer-baseline-20261208/. The published thirty-minute
+  run is unchanged. Build cache is outside the checkout at
+  /home/user/.cache/rustbalancer-target/.
+- Validation: formatting, locked workspace/all-targets check, strict locked
+  all-features/all-targets Clippy, locked workspace/all-features tests and locked
+  workspace release build all passed. Gate logs are at
+  /home/user/.cache/rustbalancer-validation-20261208/. All 11 Python tests passed,
+  including /proc comm parsing and child-timeout/interruption report retention.
+  An initial mock test failed because it intercepted platform subprocess calls;
+  scoping the platform mock fixed that test. No Rust/Cargo changes, so no graph
+  regeneration was required.
+
+- Issue tracking update: English GitHub issue 1 was updated and read back via
+  API after connected tracker tools became unavailable in the session. GitLab
+  issue 1 could not be updated: its locally stored Git credential returned HTTP
+  401 for the issue API, including a retry with PRIVATE-TOKEN authentication.
+  This is an incomplete paired update; retry the existing issue 1 when API access
+  returns, without creating another issue. The issue remains open. Source changes
+  are local on codex/p1-baseline-matrix; no code push was performed for this phase.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.

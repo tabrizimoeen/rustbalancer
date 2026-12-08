@@ -30,6 +30,31 @@ and equal backend weights by default. Use `--weights 5 2 1` for a separate weigh
 scenario. Weighted least-connections shares depend on live occupancy; they need
 not match the configured weights in a short-connection workload.
 
+## HTTP baseline matrix
+
+After building release, run the sequential HTTP/1.1 keep-alive matrix on Linux
+or WSL. Use an output directory outside this checkout to preserve the policy of
+keeping only the published thirty-minute run in Git:
+
+```sh
+python3 tools/baseline_http.py --rustbalancer target/release/load-balancer \
+  --output /tmp/rustbalancer-baseline --seconds 30 --repeats 3
+```
+
+The nine cases change one variable at a time: 1/2/4 workers, 1/16/64 KiB
+responses, 1/16/64 clients and 1/3/8 backends. All use max_in_flight=128.
+Each child warms up for five seconds. Case order rotates between repetitions;
+execution is sequential. `--smoke` uses one repetition and one-second measured
+phases and is only a harness check. matrix.json records the commit, dirty file
+names, working-diff digest, CPU model, OS and child commands. Each raw report
+contains binary SHA-256, resource samples, errors, deadline-censored requests
+and successful-response latency histograms. `cpu_seconds` is cumulative proxy
+user+system CPU time from Linux /proc, in seconds; it excludes fixture/client
+CPU and includes startup/warmup when sampled cumulatively. RSS is in KiB.
+This matrix does not cover HTTP/2, TLS, allocation profiling or instrumentation
+overhead; those remain separate baseline work. No host-suspend detection is
+provided. Do not compare cases interrupted by sleep or competing workloads.
+
 ## Criterion microbenchmark
 
 ```sh

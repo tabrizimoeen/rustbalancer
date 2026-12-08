@@ -14,6 +14,10 @@ Use the committed `graphify-out/graph.json` to orient yourself in the Rust code 
 
 ## Bilingual issue tracking
 
+- Read the English GitHub issues by default when planning work; do not read both
+  translated backlogs routinely. Read the counterpart when needed to preserve
+  its current edits during a paired update, and verify both writes.
+
 - For task/issue work requested in this project, maintain corresponding issues in both `tabrizimoeen/rustbalancer` repositories: GitLab titles and descriptions in Persian; GitHub titles and descriptions in English. The user has authorized this paired workflow; do not ask again for each mirror operation.
 - Keep scope, acceptance criteria, priority, dependencies, checklist progress and open/closed state equivalent. Translate substantive task updates into the language of each destination.
 - Before creating an issue, check both trackers for an existing counterpart. Use reciprocal links and stable mirror markers to identify pairs; never assume issue numbers match.

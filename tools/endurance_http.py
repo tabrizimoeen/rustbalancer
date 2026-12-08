@@ -19,12 +19,12 @@ import time
 from compare_http import ROOT, REQUEST, available_ports, binary, network_state, running, wait_ready, version
 
 
-def metadata(executable):
+def metadata(executable, workers=1):
     with open(executable, "rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     return {"started_at_utc": datetime.now(timezone.utc).isoformat(),
             "binary_sha256": digest, "logical_cpus": os.cpu_count(),
-            "tokio_worker_threads": 1, "rust_log": "off", "network": network_state(),
+            "tokio_worker_threads": workers, "rust_log": "off", "network": network_state(),
             "isolated_network": os.environ.get("RUSTBALANCER_ISOLATED_NETWORK") == "1"}
 
 
@@ -100,9 +100,13 @@ def resources(pid):
     try:
         status = Path(f"/proc/{pid}/status").read_text()
         rss = next(int(line.split()[1]) for line in status.splitlines() if line.startswith("VmRSS:"))
-        return {"rss_kib": rss, "file_descriptors": len(list(Path(f"/proc/{pid}/fd").iterdir()))}
+        # Fields after the final ')' avoid spaces and parentheses in comm.
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        cpu = (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+        return {"rss_kib": rss, "file_descriptors": len(list(Path(f"/proc/{pid}/fd").iterdir())),
+                "cpu_seconds": cpu}
     except (OSError, StopIteration):
-        return {"rss_kib": None, "file_descriptors": None}
+        return {"rss_kib": None, "file_descriptors": None, "cpu_seconds": None}
 
 
 async def phase(port, clients, duration, interval, payload, backends, process, fixture, name, emit,
@@ -208,7 +212,7 @@ def run(args):
     executable = binary(args.rustbalancer)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     timeline = args.output.with_suffix(".jsonl")
-    report = {**metadata(executable), "system": platform.platform(), "python": platform.python_version(),
+    report = {**metadata(executable, args.workers), "system": platform.platform(), "python": platform.python_version(),
               "binary": executable, "version": version([executable, "--version"]),
               "compiler": version(["rustc", "--version"]),
               "settings": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
@@ -217,7 +221,7 @@ def run(args):
     try:
         with tempfile.TemporaryDirectory(prefix="rustbalancer-endurance-") as temp, timeline.open("w", encoding="utf-8") as stream:
             directory = Path(temp)
-            port, *upstreams = available_ports(4)
+            port, *upstreams = available_ports(args.backends + 1)
             config = directory / "proxy.toml"
             config.write_text(
                 f"[http]\nlisten = '127.0.0.1:{port}'\nmax_connections = 1024\n"
@@ -226,7 +230,7 @@ def run(args):
                 f"upstreams = {json.dumps([f'127.0.0.1:{p}' for p in upstreams])}\n", encoding="utf-8")
             subprocess.run([executable, "--config", str(config), "check-http"], check=True, capture_output=True, timeout=10)
             fixture_command = [sys.executable, str(ROOT / "tools/http_fixture.py"), "--payload-bytes", str(args.payload_bytes), *map(str, upstreams)]
-            env = dict(os.environ, TOKIO_WORKER_THREADS="1", RUST_LOG="off")
+            env = dict(os.environ, TOKIO_WORKER_THREADS=str(args.workers), RUST_LOG="off")
             with running(fixture_command, directory, "fixture") as fixture:
                 wait_ready(fixture, upstreams)
                 with running([executable, "--config", str(config), "run-http"], directory, "proxy", env) as process:
@@ -271,6 +275,8 @@ def main():
     parser.add_argument("--mode", choices=("all", "load", "stress", "soak"), default="all")
     parser.add_argument("--rustbalancer", default=str(ROOT / "target/release/load-balancer"))
     parser.add_argument("--clients", type=int, default=16)
+    parser.add_argument("--workers", type=int, choices=range(1, 65), default=1)
+    parser.add_argument("--backends", type=int, choices=range(1, 65), default=3)
     parser.add_argument("--max-in-flight", type=int, default=32)
     parser.add_argument("--stress-clients", type=int, nargs="+", default=[16, 32, 64, 128, 256])
     parser.add_argument("--load-seconds", type=int, default=60)

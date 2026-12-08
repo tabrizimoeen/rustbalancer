@@ -2,11 +2,25 @@
 
 import asyncio
 import unittest
+from unittest.mock import patch
 
-from endurance_http import Window, evaluate, phase, response
+from endurance_http import Window, evaluate, phase, resources, response
 
 
 class Measurements(unittest.TestCase):
+    def test_cpu_sample_handles_parentheses_in_process_name(self):
+        # /proc stat comm may contain spaces and closing parentheses.
+        fields = ["S"] + ["0"] * 10 + ["150", "50"] + ["0"] * 10
+        def contents(path):
+            if path.name == "status":
+                return "VmRSS: 1234 kB\n"
+            return "99 (worker ) name) " + " ".join(fields)
+        with (patch("pathlib.Path.read_text", contents),
+              patch("pathlib.Path.iterdir", return_value=iter(["a", "b"])),
+              patch("endurance_http.os.sysconf", return_value=100, create=True)):
+            self.assertEqual(resources(99), {"rss_kib": 1234,
+                                             "file_descriptors": 2, "cpu_seconds": 2.0})
+
     def test_errors_are_not_success_latency_and_histogram_is_bounded(self):
         window = Window()
         window.record(.00101, "a")
