@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--rustbalancer", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--requests", type=int, default=1000)
+    parser.add_argument("--tools", nargs="+", choices=["callgrind", "dhat"], default=["callgrind", "dhat"])
     parser.add_argument("--pool-size", type=int, choices=[3, 32, 256], default=3)
     parser.add_argument("--algorithms", nargs="+", choices=["least_connections", "weighted_least_connections", "consistent_hash"], default=["least_connections", "consistent_hash"])
     args = parser.parse_args()
@@ -49,7 +50,8 @@ def main():
     save()
     try:
         for algorithm in args.algorithms:
-            for tool, count in [("callgrind", args.requests), ("dhat", 100), ("dhat", args.requests)]:
+            plan = ([("callgrind", args.requests)] if "callgrind" in args.tools else []) + ([("dhat", 100), ("dhat", args.requests)] if "dhat" in args.tools else [])
+            for tool, count in plan:
                 name = f"{algorithm}-{tool}-{count}"
                 with tempfile.TemporaryDirectory() as temp:
                     directory = Path(temp)

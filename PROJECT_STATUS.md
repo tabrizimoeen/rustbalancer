@@ -563,6 +563,131 @@ Local command logs are under `target/verification/` (ignored by Git).
   edits in the integration step. Existing generated graph remains applicable.
   The pre-existing untracked docs/issue-mirroring.md was preserved.
 
+## TCP selection optimization — issue 3 (2026-12-11)
+
+- Implemented locally on codex/tcp-selection from main 04127b8. LC/WLC retain frozen
+  load counts and rendezvous retains frozen scores; the first candidate uses
+  O(n) selection and full fallback ranking is deferred until needed. Original
+  rotated load-read/tie order, weights, hash identities and health checks remain.
+- Added an original-sort oracle over 3/32/256 backends with changing active
+  counts, weighted ties, repeated iterators and filtered fallback. Added a
+  Criterion first/full-fallback benchmark and a sequential native/DHAT study.
+- Preliminary and deliberately canceled measurements are excluded. Final
+  Criterion run is /home/user/.cache/rustbalancer-selection-final3.log;
+  native/allocation comparison is retained outside Git at
+  /home/user/.cache/rustbalancer-selection-study-final/.
+- Criterion mean estimates (nanoseconds, before -> after) below include
+  selection, candidate consumption and destruction. Each of 18 cases used
+  30 samples, one-second warmup and two-second measurement, on the same WSL
+  host with no concurrent study/build. Frozen mixed loads and weights isolate
+  ranking cost; these numbers are not end-to-end connection capacity.
+
+  | Pool | Algorithm | First candidate ns | Full fallback ns |
+  | --- | --- | ---: | ---: |
+  | 3 | LC | 124.9 -> 59.9 | 139.3 -> 113.6 |
+  | 3 | WLC | 124.4 -> 74.2 | 115.9 -> 136.3 |
+  | 3 | Rendezvous | 236.5 -> 50.5 | 117.8 -> 144.9 |
+  | 32 | LC | 976.3 -> 263.3 | 862.1 -> 1246.9 |
+  | 32 | WLC | 1041.2 -> 261.9 | 941.1 -> 1331.8 |
+  | 32 | Rendezvous | 858.3 -> 304.9 | 737.6 -> 778.2 |
+  | 256 | LC | 8954.6 -> 1451.4 | 6947.0 -> 8399.9 |
+  | 256 | WLC | 10781.0 -> 1932.6 | 11446.6 -> 13901.5 |
+  | 256 | Rendezvous | 10176.9 -> 2498.1 | 7560.4 -> 7638.3 |
+
+- First-candidate means improved 40.3–83.8%; Criterion detected improvement
+  in all nine first-candidate cases. Full fallback pays for both the initial
+  scan and deferred snapshot-to-score conversion: LC/WLC at 32/256 regress
+  20.9–44.6%, rendezvous/3 regresses 23.0%; WLC/3 and rendezvous/32/256 changes
+  were not significant at Criterion's 0.05 threshold. LC/3 improved 18.5%.
+  Initial fallback variants with much larger regressions were rejected.
+  Accept this tradeoff only for the usual successful first dial: unhealthy
+  pools can traverse fallback on every connection. Scores stay frozen across
+  awaits and full ordering is identical to the old sort. Raw estimates and
+  samples are copied to the external study's criterion/ directory.
+- Native comparison: six sequential suites, each three algorithms x three
+  repetitions, 32 clients/source IPs, equal weights, one validated 1 KiB HTTP
+  response per new TCP connection, one Tokio worker and logging off. Each run
+  had one-second warmup plus five measured seconds; before/after order was
+  reversed for pool 32. All 54 runs passed, totaling 1,304,004 completed
+  successful responses and zero completed errors. Another 1,422 in-flight
+  requests at the stop boundary were censored, excluded from percentiles.
+  Medians of per-run statistics (not pooled percentiles), before -> after:
+
+  | Pool | Algorithm | conn/s | p99 ms | Proxy CPU us/completed connection |
+  | --- | --- | ---: | ---: | ---: |
+  | 3 | LC | 3496.5 -> 5112.2 | 19.5 -> 11.8 | 263.59 -> 169.33 |
+  | 3 | WLC | 4784.2 -> 4998.0 | 14.1 -> 12.1 | 180.94 -> 159.61 |
+  | 3 | Rendezvous | 4121.2 -> 4894.4 | 15.7 -> 14.0 | 210.01 -> 169.93 |
+  | 32 | LC | 4260.8 -> 4905.5 | 15.0 -> 14.2 | 196.12 -> 172.81 |
+  | 32 | WLC | 4611.1 -> 5120.0 | 14.8 -> 12.5 | 208.10 -> 165.18 |
+  | 32 | Rendezvous | 4934.9 -> 5294.6 | 10.6 -> 12.4 | 176.36 -> 150.85 |
+  | 256 | LC | 4830.6 -> 5325.3 | 11.7 -> 11.5 | 175.50 -> 146.04 |
+  | 256 | WLC | 4769.6 -> 5322.8 | 15.5 -> 11.2 | 175.55 -> 153.63 |
+  | 256 | Rendezvous | 5011.7 -> 5423.0 | 12.3 -> 9.4 | 172.23 -> 143.42 |
+
+- CPU is approximate process CPU sampled from /proc between the final warmup
+  and measured-load samples, divided by completed connections; it is not
+  isolated selection CPU. Client, fixture and proxy share the host. Short,
+  sequential runs do not isolate frequency/thermal/background effects and
+  cannot attribute all differences to this change. Native data are descriptive,
+  not a production-capacity or statistical speedup claim. In particular,
+  rendezvous/32 p99 increased, despite the lower isolated ranking cost.
+- DHAT: 36 profiles, 100 and 1000 completed new connections per algorithm,
+  pool and binary. Whole-proxy allocation slopes, (total1000-total100)/900,
+  include task/I/O allocations and are estimates rather than exact allocator
+  counts for the selector alone. Before -> after:
+
+  | Pool | Algorithm | Allocated blocks/connection | Allocated bytes/connection |
+  | --- | --- | ---: | ---: |
+  | 3 | LC | 8.49 -> 7.50 | 18561.21 -> 18547.80 |
+  | 3 | WLC | 8.50 -> 7.51 | 18562.77 -> 18547.56 |
+  | 3 | Rendezvous | 8.50 -> 7.50 | 18515.02 -> 18545.07 |
+  | 32 | LC | 8.51 -> 7.51 | 20187.13 -> 18780.09 |
+  | 32 | WLC | 8.50 -> 7.50 | 20186.77 -> 18779.34 |
+  | 32 | Rendezvous | 8.50 -> 7.52 | 19675.45 -> 18778.84 |
+  | 256 | LC | 9.50 -> 7.50 | 45017.67 -> 20570.56 |
+  | 256 | WLC | 9.50 -> 7.50 | 45018.56 -> 20571.73 |
+  | 256 | Rendezvous | 8.51 -> 7.49 | 28634.06 -> 20570.20 |
+
+- The successful path saves approximately one allocation, or two for LC/WLC
+  at 256 (stable-sort scratch). Larger pools also reduce allocated bytes.
+  Rendezvous/3 allocates about 30 more bytes/connection despite one fewer
+  block; constant iterator/task metadata is a real small-pool tradeoff.
+  Selection retains at most 256 x 8 snapshot bytes on this 64-bit host;
+  fallback additionally retains at most 256 x 8 index bytes, plus temporary
+  score/sort scratch that is freed before returning a fallback candidate.
+- Windows power audit passed: AC line status 1, temporary wake request,
+  successful event-log query and zero suspend/resume events between
+  15:00:45 and 15:07:46 UTC. All 12 study steps passed. Binary SHA-256:
+  before a485342cc69b24940586e3a91060089c7c9123eb35435234b15704a8e1d39de5;
+  after cdeddcbdbef74911bf04f2d229f866fb8d25b12336364e930b44cf5d5368dcde.
+- Final verification passed in Ubuntu WSL: formatting, locked workspace check
+  with all targets, strict all-target/all-feature Clippy, all 57 Rust tests,
+  all 15 Python tests and workspace release build. New tests cover equal-load
+  tie fairness, forced rendezvous-score collisions and real refused-dial,
+  passive-health skipping and half-close exchanges for all three algorithms.
+  Selection is 40 bytes and Candidates is 32 bytes on this 64-bit target,
+  both bounded by the tests at 64 bytes. Final release SHA-256 exactly matches
+  the measured after binary above. Logs:
+  /home/user/.cache/rustbalancer-selection-final-gates-v2/.
+- During verification, the existing protocol cancellation test exposed a
+  child-start ownership race; cancellation is now deferred until the load PID
+  is owned, then cleanup kills and reaps it. The existing cancellation test
+  passes with that fix. An initial new transport-test check failed because
+  it imported a non-dependency directly; the final test uses Config's public
+  API instead and adds no transport dependency.
+- Regenerated Graphify with the README extract/cluster commands, installed CLI
+  0.9.129 (rather than the README's 0.9.127 install pin): 949 nodes, 2124 edges,
+  52 communities and Cargo's 11 nodes/18 edges. Normalized generated outputs
+  to LF; diff whitespace and PowerShell wrapper syntax checks passed.
+- No publication of this branch yet. Preserve the existing thirty-minute report
+  and pre-existing untracked docs/issue-mirroring.md.
+- Updated existing issue 3 in English on GitHub and its linked Persian issue 3
+  on GitLab, completed all four work checkboxes and recorded equivalent
+  measurements/tradeoffs. Read both back and verified matching content and
+  open states awaiting publication/review; GitLab trims the final newline.
+  Preserved titles, priority, labels, comments and reciprocal mirror markers.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.

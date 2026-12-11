@@ -1,7 +1,7 @@
 """Bounded Linux/WSL HTTP protocol baselines and separate Valgrind profiles."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -19,6 +19,28 @@ import time
 
 from compare_http import ROOT, available_ports, binary, network_state, running, version
 from endurance_http import interrupted, resources
+
+
+@contextmanager
+def load_child(command, **options):
+    # Defer cancellation until the PID is owned; children restore the old mask.
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+    child = None
+    setup = options.pop("preexec_fn", None)
+    def prepare():
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        if setup:
+            setup()
+    try:
+        child = subprocess.Popen(command, preexec_fn=prepare, **options)
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        yield child
+    finally:
+        if child is not None:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
 def aggregate(runs):
@@ -150,7 +172,8 @@ def measure(args, case, repeat, output, tool=None, requests=None):
         else:
             warmup = [part for part in client if not part.startswith("--log-file=")] + ["-D", "5", uri]
             with (output / (name + "-warmup.log")).open("w") as log:
-                warmed = subprocess.run(warmup, stdout=log, stderr=subprocess.STDOUT, timeout=30, preexec_fn=bounded_files)
+                with load_child(warmup, stdout=log, stderr=subprocess.STDOUT, preexec_fn=bounded_files) as warmed:
+                    warmed.wait(timeout=30)
             warm_result = summary((output / (name + "-warmup.log")).read_text())
             if warmed.returncode or not warm_result["succeeded"] or any(warm_result[key] for key in ["failed", "errored", "timeout"]):
                 raise RuntimeError("warmup failed")
@@ -160,7 +183,7 @@ def measure(args, case, repeat, output, tool=None, requests=None):
         wall_started = time.time()
         samples = []
         with (output / (name + ".log")).open("w") as log:
-            child = subprocess.Popen(client, stdout=log, stderr=subprocess.STDOUT, preexec_fn=bounded_files)
+            child = stack.enter_context(load_child(client, stdout=log, stderr=subprocess.STDOUT, preexec_fn=bounded_files))
             try:
                 while child.poll() is None:
                     samples.append({"elapsed": time.monotonic() - started, **resources(process.pid)})

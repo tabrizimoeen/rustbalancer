@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$RustBalancer,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidateSet('protocols','profiles','tcp-profiles')][string]$Mode = 'protocols',
+    [ValidateSet('protocols','profiles','tcp-profiles','selection-study')][string]$Mode = 'protocols',
+    [string]$BeforeBinary,
     [ValidateRange(1,300)][int]$Seconds = 30,
     [ValidateRange(3,10)][int]$Repeats = 3,
     [ValidateRange(200,10000)][int]$Requests = 1000,
@@ -13,6 +14,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
+if ($Mode -eq 'selection-study' -and (-not $BeforeBinary -or $Smoke)) { throw 'selection-study requires BeforeBinary and does not support Smoke.' }
 if (-not $OutputDirectory.StartsWith('/')) { throw 'OutputDirectory must be an absolute Linux path outside the checkout.' }
 $powerStart = [DateTimeOffset]::UtcNow
 if (-not ('RustBalancerProtocolPower' -as [type])) {
@@ -41,14 +43,14 @@ if ($previousState -eq 0) { throw 'Cannot acquire the temporary system/display w
 try {
     $linuxUser = (& wsl.exe --distribution $Distro -- id -un).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $linuxUser) { throw 'Cannot determine the WSL user.' }
-    $runner = if ($Mode -eq 'tcp-profiles') { 'tools/tcp_profile.py' } else { 'tools/protocol_baseline.py' }
-    $runnerArgs = @($runner, '--rustbalancer', $RustBalancer, '--output', $OutputDirectory)
-    if ($Mode -ne 'tcp-profiles') {
+    $runner = if ($Mode -eq 'selection-study') { 'tools/selection_study.py' } elseif ($Mode -eq 'tcp-profiles') { 'tools/tcp_profile.py' } else { 'tools/protocol_baseline.py' }
+    $runnerArgs = if ($Mode -eq 'selection-study') { @($runner,'--before',$BeforeBinary,'--after',$RustBalancer,'--output',$OutputDirectory,'--seconds',"$Seconds") } else { @($runner, '--rustbalancer', $RustBalancer, '--output', $OutputDirectory) }
+    if ($Mode -in @('protocols','profiles')) {
         $runnerArgs += @('--mode', $Mode, '--seconds', "$Seconds", '--repeats', "$Repeats", '--profile-case', $ProfileCase)
         if ($Smoke) { $runnerArgs += '--smoke' }
     }
     $effectiveRequests = if ($Smoke -and $Mode -eq 'tcp-profiles') { 200 } else { $Requests }
-    $runnerArgs += @('--requests', "$effectiveRequests")
+    if ($Mode -ne 'selection-study') { $runnerArgs += @('--requests', "$effectiveRequests") }
     & wsl.exe --distribution $Distro --user root --cd $projectRoot -- `
         unshare --net -- bash tools/isolated-network.sh $linuxUser python3 @runnerArgs
     $runnerExit = $LASTEXITCODE

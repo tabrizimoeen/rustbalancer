@@ -169,3 +169,37 @@ python3 tools/benchmark_algorithms.py --seconds 60 --repeats 5 --clients 64 \
 
 ابزارهای پایین‌سطح build انجام نمی‌دهند و مسیر `--output` را جایگزین می‌کنند؛ برای
 نگهداری خودکار تاریخچه از `run_performance.py` یا wrapper PowerShell استفاده کنید.
+
+## مقایسهٔ انتخاب مقصد TCP
+
+برای مقایسهٔ تغییر الگوریتم، ابتدا باینری release قبلی را خارج از checkout نگه دارید،
+سپس نسخهٔ جدید را با همان toolchain و تنظیمات بسازید. بنچمارک مستقل انتخاب نامزد
+دو مسیر «فقط اولین نامزد» و «پیمایش همهٔ جایگزین‌ها» را برای LC، WLC و rendezvous
+در poolهای ۳، ۳۲ و ۲۵۶تایی اندازه می‌گیرد:
+
+```sh
+cargo bench --locked -p lb-balancing --bench selection -- --save-baseline before
+# پس از تغییر کد:
+cargo bench --locked -p lb-balancing --bench selection -- --baseline before
+```
+
+مقایسهٔ native اتصال‌های جدید و DHAT به صورت ترتیبی اجرا می‌شود؛ خروجی باید خارج از
+پروژه باشد. هر حالت native سه تکرار پنج‌ثانیه‌ای و یک ثانیه warmup دارد. CPU پروکسی
+از اختلاف نمونه‌های انتهای warmup و بار محاسبه می‌شود. DHAT برای ۱۰۰ و ۱۰۰۰ اتصال
+اجرا می‌شود تا شیب تخصیص حافظه از هزینهٔ ثابت startup جدا شود؛ این شیب یک تخمین است.
+
+```powershell
+.\tools\test-protocols.ps1 -Mode selection-study `
+  -BeforeBinary /home/user/.cache/rustbalancer-before-selection `
+  -RustBalancer /home/user/.cache/rustbalancer-target/release/load-balancer `
+  -OutputDirectory /home/user/.cache/rustbalancer-selection-study-final -Seconds 5
+```
+
+روی Linux مستقیم از `python3 tools/selection_study.py --before OLD --after NEW
+--output /tmp/selection-study --seconds 5` استفاده کنید. wrapper ویندوز به شارژر نیاز
+دارد، درخواست موقت بیدارماندن می‌گیرد و وقفه‌های suspend/resume را ممیزی می‌کند.
+برای اجرای هدفمند، `benchmark_algorithms.py` گزینه‌های `--backends 3|32|256` و
+`--algorithms` دارد؛ `tcp_profile.py --tools dhat` فقط تخصیص‌ها را پروفایل می‌کند.
+نتیجهٔ profiler معیار ظرفیت نیست. اندازه‌گیری کوتاه روی میزبان مشترک برای ادعای
+افزایش conn/s یا کاهش p99 در production کافی نیست. دادهٔ خام خارج از Git نگه‌داری
+می‌شود و خلاصهٔ قابل بازبینی در `PROJECT_STATUS.md` ثبت می‌شود.

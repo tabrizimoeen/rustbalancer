@@ -663,6 +663,7 @@ dependencies = [
 name = "lb-balancing"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "lb-core",
 ]
 

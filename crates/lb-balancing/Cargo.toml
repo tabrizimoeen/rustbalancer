@@ -9,3 +9,11 @@ workspace = true
 
 [dependencies]
 lb-core.workspace = true
+
+[dev-dependencies]
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "selection"
+path = "../../benches/selection.rs"
+harness = false

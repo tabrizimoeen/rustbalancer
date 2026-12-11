@@ -163,6 +163,62 @@ async fn refused_connect_falls_through_and_upstream_can_half_close_first() {
 }
 
 #[tokio::test]
+async fn ranked_algorithms_preserve_dial_fallback_and_passive_health_skips() {
+    use lb_balancing::Balancer;
+
+    for name in [
+        "least_connections",
+        "weighted_least_connections",
+        "consistent_hash",
+    ] {
+        let offline = TcpSocket::new_v4().unwrap();
+        offline.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let healthy = backend().await;
+        let (config, registry) = Config::parse(&format!(
+            "[tcp]\nlisten = '127.0.0.1:0'\nalgorithm = '{name}'\n\
+             [[backends]]\nname = 'b0'\naddress = '{}'\n\
+             [[backends]]\nname = 'b1'\naddress = '{}'\n",
+            offline.local_addr().unwrap(),
+            healthy.local_addr().unwrap(),
+        ))
+        .unwrap()
+        .into_parts();
+        let balancer = Arc::new(Balancer::new(registry, config.algorithm));
+        let first = balancer
+            .select("127.0.0.1".parse().unwrap(), |_| true)
+            .candidates()
+            .next()
+            .unwrap()
+            .0;
+        let mut addresses = [healthy.local_addr().unwrap(); 2];
+        addresses[first] = offline.local_addr().unwrap();
+        let proxy = Proxy::start_with(
+            &addresses,
+            4,
+            10_000,
+            500,
+            &format!("algorithm = '{name}'\n[health]\nactive = false\npassive_failures = 1\ncooldown_ms = 60000\n"),
+        )
+        .await;
+        for _ in 0..4 {
+            let mut client = proxy.connect().await;
+            let mut upstream = accept(&healthy).await;
+            upstream.write_all(b"ready").await.unwrap();
+            upstream.shutdown().await.unwrap();
+            assert_eq!(read_to_end(&mut client).await, b"ready");
+            client.write_all(b"after half-close").await.unwrap();
+            client.shutdown().await.unwrap();
+            assert_eq!(read_to_end(&mut upstream).await, b"after half-close");
+        }
+        assert_eq!(proxy.stats.connect_failures(), 1, "{name}");
+        let stats = Arc::clone(&proxy.stats);
+        proxy.stop().await;
+        assert_eq!(stats.accepted(), 4);
+        assert_eq!(stats.active(), 0);
+    }
+}
+
+#[tokio::test]
 async fn applies_backpressure_until_capacity_becomes_available() {
     let upstream_listener = backend().await;
     let proxy = Proxy::start(&[upstream_listener.local_addr().unwrap()], 1, 10_000, 500).await;

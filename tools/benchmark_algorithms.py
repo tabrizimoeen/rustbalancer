@@ -36,20 +36,20 @@ def run(args):
         report["logs_directory"] = str(logs)
         with tempfile.TemporaryDirectory(prefix="rustbalancer-algorithms-") as temp:
             directory = Path(temp)
-            port, *upstreams = available_ports(4)
+            port, *upstreams = available_ports(args.backends + 1)
             backend_names = {str(value): f"backend-{index + 1}" for index, value in enumerate(upstreams)}
             fixture_command = [sys.executable, str(ROOT / "tools/http_fixture.py"), *map(str, upstreams)]
             env = dict(os.environ, TOKIO_WORKER_THREADS="1", RUST_LOG="off")
             with running(fixture_command, logs, "fixture") as fixture:
                 wait_ready(fixture, upstreams)
                 for repeat in range(args.repeats):
-                    order = ALGORITHMS[repeat % len(ALGORITHMS):] + ALGORITHMS[:repeat % len(ALGORITHMS)]
+                    order = args.algorithms[repeat % len(args.algorithms):] + args.algorithms[:repeat % len(args.algorithms)]
                     for algorithm in order:
                         config = directory / "proxy.toml"
                         config.write_text(
                             f"[tcp]\nlisten = '127.0.0.1:{port}'\nalgorithm = '{algorithm}'\n"
                             "max_connections = 1024\nsession_timeout_ms = 30000\ndrain_timeout_ms = 1000\n"
-                            + "".join(f"[[backends]]\nname = 'backend-{index + 1}'\naddress = '127.0.0.1:{value}'\nweight = {args.weights[index]}\n"
+                            + "".join(f"[[backends]]\nname = 'backend-{index + 1}'\naddress = '127.0.0.1:{value}'\nweight = {args.weights[index % len(args.weights)]}\n"
                                       for index, value in enumerate(upstreams)), encoding="utf-8")
                         subprocess.run([executable, "--config", str(config), "check"], check=True, capture_output=True, timeout=10)
                         with running([executable, "--config", str(config), "run"], logs,
@@ -74,7 +74,7 @@ def run(args):
             report["median_of_runs"] = {
                 algorithm: {key: statistics.median(result[key] for result in report["runs"] if result["algorithm"] == algorithm)
                             for key in ("requests_per_second", "p50_ms", "p95_ms", "p99_ms")}
-                for algorithm in ALGORITHMS
+                for algorithm in args.algorithms
                 if all(result["completed"] for result in report["runs"] if result["algorithm"] == algorithm)
             }
             report["failures"] = failures
@@ -91,6 +91,8 @@ def main():
     signal.signal(signal.SIGTERM, interrupted)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rustbalancer", default=str(ROOT / "target/release/load-balancer"))
+    parser.add_argument("--backends", type=int, choices=[3, 32, 256], default=3)
+    parser.add_argument("--algorithms", nargs="+", choices=ALGORITHMS, default=list(ALGORITHMS))
     parser.add_argument("--clients", type=int, default=32)
     parser.add_argument("--source-ips", type=int, default=32)
     parser.add_argument("--seconds", type=int, default=20)
