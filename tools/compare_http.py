@@ -105,10 +105,10 @@ http {{
 
 
 @contextmanager
-def running(command, directory, name, env=None):
+def running(command, directory, name, env=None, preexec_fn=None):
     path = directory / f"{name}.log"
     with path.open("wb") as log:
-        process = subprocess.Popen(command, cwd=directory, env=env, stdout=log, stderr=log)
+        process = subprocess.Popen(command, cwd=directory, env=env, stdout=log, stderr=log, preexec_fn=preexec_fn)
         try:
             yield process
         except (RuntimeError, OSError, ValueError) as exc:

@@ -55,6 +55,88 @@ This matrix does not cover HTTP/2, TLS, allocation profiling or instrumentation
 overhead; those remain separate baseline work. No host-suspend detection is
 provided. Do not compare cases interrupted by sleep or competing workloads.
 
+## Protocol baseline and profiling (Linux/WSL)
+
+Install `nghttp2-client`, `nghttp2-server`, `valgrind`, OpenSSL and a curl build
+with HTTP/2 support. Keep outputs outside the checkout:
+
+From Windows, prefer the PowerShell wrapper. It holds a temporary system/display
+wake request for the child process lifetime and restores the previous thread
+state in finally. It also records a Kernel-Power event audit in results.json
+and fails if sleep/resume events occurred or the event log could not be checked:
+
+```powershell
+.\tools\test-protocols.ps1 -RustBalancer /path/to/load-balancer `
+  -OutputDirectory /tmp/rustbalancer-protocols -Seconds 30 -Repeats 3
+```
+
+This does not change persistent power settings or prevent explicit manual sleep.
+Wrapper JSON preserves `workload_passed` separately; overall `passed` also
+requires a successful, uninterrupted power audit.
+Non-smoke Windows runs require AC power. On battery, Modern Standby can expire
+power requests after a limited grace period; a successful wake API call does not
+prove an uninterrupted run. See [Microsoft's power-request semantics](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-powersetrequest).
+Direct Linux/WSL invocation below does not provide the Windows wake/event guard.
+
+```sh
+python3 tools/protocol_baseline.py --rustbalancer target/release/load-balancer \
+  --output /tmp/rustbalancer-protocols --seconds 30 --repeats 3
+```
+
+Seven cases run sequentially in rotated order: direct HTTP/1.1, proxied
+HTTP/1.1, direct h2c, proxied h2c, TLS HTTP/1.1, TLS HTTP/2, and a backend with
+20 ms response delay. Defaults use 16 clients, one in-flight stream per client,
+one worker, one backend and a 1 KiB GET response. Each measured h2load process
+follows a separate five-second warmup. HTTP/2 cases use nghttpd as h2c upstream;
+HTTP/1.1 uses the Python fixture. These fixtures differ, so protocol case rates
+are not a controlled protocol ranking. Direct cases help expose client/fixture
+ceilings but cannot isolate production proxy capacity on a shared host.
+
+Preflight curl verifies protocol negotiation, the complete expected payload and
+TLS identity against an ephemeral self-signed certificate. Bulk h2load checks
+status/completion, not every payload byte. Raw stdout and JSON retain request
+started/done/succeeded/error counts and successful-response p95/p99, computed
+with fixed 0.1 ms buckets capped at 10,000 ms. Per-request TSV files are limited
+to 128 MiB, parsed as streams and removed after aggregation. CPU/RSS/FD samples
+cover the measured client lifetime; direct-case samples belong to the fixture,
+not a proxy. RAM/CPU metadata describes what the Linux/WSL guest sees.
+
+For separate instruction/allocation profiles, preserve a release build with
+debug information (profiling output is not a native throughput measurement):
+
+```sh
+CARGO_TARGET_DIR=/tmp/rustbalancer-profile-target CARGO_PROFILE_RELEASE_DEBUG=1 \
+  cargo build --locked --release --package load-balancer
+python3 tools/protocol_baseline.py \
+  --rustbalancer /tmp/rustbalancer-profile-target/release/load-balancer \
+  --output /tmp/rustbalancer-http-profiles --mode profiles --requests 5000
+python3 tools/tcp_profile.py \
+  --rustbalancer /tmp/rustbalancer-profile-target/release/load-balancer \
+  --output /tmp/rustbalancer-tcp-profiles --requests 1000 --pool-size 3
+```
+
+HTTP profiles use Callgrind for 5,000 requests and DHAT for 100 and 5,000.
+Use `--profile-case h2c` for a separate HTTP/2 profile directory. Native results
+include descriptive medians/ranges of per-run statistics, not pooled percentiles.
+TCP profiles cover Least Connections and Consistent Hash by default, with a new
+connection per request (`Connection: close`). Pool sizes 3/32/256 are supported.
+DHAT allocation deltas between workloads are estimates including process/readiness
+and teardown effects, not a universal allocation count per request. Callgrind
+reports instructions, not native CPU cycles; inlining affects source attribution.
+Inspect call stacks before attributing generic library work to a component.
+Use `callgrind_annotate --inclusive=no --threshold=100 --auto=no FILE` and DHAT's
+viewer/JSON. Files at process exit do not by themselves prove a memory leak.
+
+`--smoke` on protocol_baseline runs one one-second measurement per case; it is
+only a harness check. Profile smoke uses 200 requests (DHAT control remains 100).
+Timeout/interruption or missing/corrupt summaries leave a failed results.json.
+SIGTERM is handled as cancellation so child ownership and failed reports are
+released/saved. The runner also rejects wall/monotonic clock gaps over one second;
+that check alone cannot detect every kind of host/VM pause.
+Host sleep and unrelated workloads must be checked separately before treating
+comparisons as repeatable. These commands do not modify host network settings;
+use the existing isolated-network wrapper when appropriate.
+
 ## Criterion microbenchmark
 
 ```sh

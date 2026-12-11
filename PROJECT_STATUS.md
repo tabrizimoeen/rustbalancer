@@ -436,6 +436,112 @@ Local command logs are under `target/verification/` (ignored by Git).
   both explicitly remain open awaiting publication/review. Source is on local
   branch codex/http-observability; no code was pushed in this task.
 
+## Protocol baseline and instruction/allocation profiles, issue 1 (2026-12-11)
+
+- Added Linux/WSL protocol_baseline.py for direct/proxied HTTP/1.1, direct/proxied
+  h2c, HTTP/1.1 and HTTP/2 over downstream TLS, and a 20 ms delayed backend.
+  Uses h2load, curl protocol/payload/certificate preflight and temporary fixtures.
+  HTTP/2 uses nghttpd upstream; HTTP/1.1 uses Python. These fixture differences
+  prevent interpreting rates as a controlled protocol ranking. Bulk requests
+  validate HTTP status/completion; full payload checking is preflight-only.
+- Native runs use 16 clients, one stream per client, one worker/backend and
+  1 KiB GET responses, with separate five-second warmup and 30-second measured
+  invocations. Per-request TSV is file-size-limited, streamed into bounded
+  histograms and removed. Raw stdout retains started/done/succeeded/error counts;
+  medians/ranges are descriptive per-run statistics, not pooled percentiles.
+- Added separate HTTP instruction/allocation profiles and tcp_profile.py for
+  fresh-connection TCP profiling. All 15 profile workloads completed: Callgrind
+  plus two DHAT sizes for HTTP/1.1, h2c and three TCP algorithms. Profile binary
+  is optimized release with debug information, built outside the checkout.
+- HTTP/1.1 Callgrind recorded 230,732,488 total instructions for the 5,000-request
+  workload including startup/readiness/shutdown; h2c recorded 422,320,522.
+  These are instruction counts, not native cycles or wall-time comparisons.
+  For HTTP/1.1, self-cost attributed directly to routing source was 135,159
+  instructions (0.059%), body wrapper source 755,151 (0.327%) and connector
+  source 89,205 (0.039%). Inlining/library attribution excludes additional work,
+  so these do not partition the full semantic cost. The largest individual
+  self-cost was memcpy (6.06%). This one-route case does not establish lookup
+  cost for large routing tables.
+- DHAT totals for 100/5,000 HTTP requests were 2,863,918/92,614,421 allocated
+  bytes and 3,006/98,773 blocks for HTTP/1.1; 2,095,307/56,598,263 bytes and
+  3,760/142,323 blocks for h2c. Approximate incremental deltas per additional
+  request were 18,316 bytes/19.54 blocks and 11,123 bytes/28.28 blocks respectively.
+  They include workload/startup/teardown variation and are not universal
+  allocation contracts. HTTP/1.1 DHAT global-peak live requested heap was
+  1,147,391 bytes; end-of-process allocations alone do not prove a leak.
+- Three-backend TCP profiles covered Least Connections, Weighted Least
+  Connections and Consistent Hash: 1,000 requests under Callgrind, and 100/1,000
+  under DHAT, per algorithm. All used new connections, equal weights and one
+  source IP, not a fairness test. Total instruction counts were 38,411,337,
+  38,408,760 and 38,904,723. Direct balancing-source self-attribution was
+  0.448%, 0.447% and 0.409%. Estimated allocation deltas were approximately
+  18.1 KiB and 8.5 blocks per connection including transport/runtime. This
+  small-pool result does not justify an optimization; issue 3 must measure
+  larger pools before changing selection/failover behavior.
+- Installed Valgrind 3.26.0, nghttp2 client/server 1.68.0 and their required
+  packages in WSL (approximately 97 MB installed). Profiling/build caches and
+  raw reports are outside Git. HTTP/1.1 profiles are under
+  /home/user/.cache/rustbalancer-valgrind-20261209/, HTTP/2 profiles under
+  /home/user/.cache/rustbalancer-h2-profiles-20261211/ and TCP profiles under
+  /home/user/.cache/rustbalancer-tcp-profiles-20261210/.
+- Two native 21-run suites passed workload checks but Windows power audits
+  found sleep/resume events, so both overall results are marked failed/ineligible
+  for uninterrupted performance comparisons while preserving workload_passed.
+  The second attempt acquired a temporary wake request but still had power
+  events; this proves a successful API call alone is insufficient. No rates from
+  these interrupted suites are used for a performance claim.
+- Added a Windows wrapper with temporary system/display wake ownership,
+  restoration in finally, AC preflight for non-smoke runs and Kernel-Power audit.
+  It does not change persistent power settings or override manual sleep.
+  On battery, Modern Standby may expire power requests after a grace period;
+  see https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-powersetrequest.
+  The final AC-powered suite at
+  /home/user/.cache/rustbalancer-protocols-ac-20261211/ passed all 21 runs.
+  Its successful Windows power audit found zero suspend/resume events from
+  2026-12-11 04:13:46 to 04:26:24 UTC; initial AC line status was 1.
+- The qualified suite completed 14,032,108 successful HTTP responses including
+  direct references (5,766,684 through the proxy), with zero completed load
+  errors. There were 336 started-but-not-done requests at client stop (16/run),
+  excluded from successful-response latency percentiles. Medians of three
+  per-run statistics follow; these are not pooled percentiles:
+
+  | Case | Successful requests/s | p95 ms | p99 ms |
+  | --- | ---: | ---: | ---: |
+  | Direct HTTP/1.1 | 23,111.30 | 1.3 | 2.1 |
+  | Proxy HTTP/1.1 | 15,051.73 | 3.0 | 5.7 |
+  | Direct h2c | 66,729.60 | 0.5 | 1.0 |
+  | Proxy h2c | 13,169.33 | 2.4 | 4.7 |
+  | TLS HTTP/1.1 | 18,913.53 | 1.8 | 3.3 |
+  | TLS HTTP/2 | 13,404.13 | 2.0 | 3.9 |
+  | 20 ms slow backend | 703.77 | 25.3 | 27.5 |
+
+- Run ranges show substantial shared-host variability: proxied HTTP/1.1 ranged
+  from 12,330.87 to 23,909.70 successful requests/s. No statistically meaningful
+  protocol/algorithm ranking or performance improvement is claimed. Direct
+  references help expose fixture/client effects but do not isolate production
+  proxy capacity. Hardware, OS, compiler, binary/source hashes, exact commands,
+  resource samples and raw logs are retained with the qualified suite. Existing
+  worker/body/concurrency/backend comparisons remain explicitly exploratory;
+  larger-pool and many-route measurements belong to the dependent tasks.
+- Validation: 15 Python tests passed, including SIGTERM failure-report
+  persistence and child reaping, protocol fallback/corrupt-payload rejection,
+  failed-stream exclusion and incomplete-output rejection. All required WSL
+  Rust gates passed (formatting, locked workspace/all-targets check, strict
+  all-features/all-targets Clippy, all 54 tests and release build). Logs are at
+  /home/user/.cache/rustbalancer-protocol-final-validation-20261211/.
+  Windows wrapper smoke covered all seven cases with zero power events;
+  child-failure wake restoration and PowerShell syntax checks passed.
+- No Rust source/Cargo changes in this phase, so Graphify regeneration was not
+  required. The published thirty-minute artifacts and the pre-existing untracked
+  docs/issue-mirroring.md remain unchanged.
+- Tracker publication is pending: GitHub/GitLab connector tools disappeared from
+  this session before the final update. Neither issue is claimed updated for
+  this phase. Equivalent English/Persian progress drafts and existing issue-1
+  URLs/marker are saved outside Git at the qualified suite's
+  pending-issue-update.json. Retry those existing issues when tools return,
+  preserving unrelated edits and verifying both writes. Code is local on
+  codex/protocol-baseline-profile and has not been pushed in this phase.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
