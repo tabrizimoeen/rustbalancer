@@ -544,6 +544,25 @@ Local command logs are under `target/verification/` (ignored by Git).
   The earlier external pending-issue-update.json is historical; its update has
   now been applied to the existing pair.
 
+## Main integration (2026-12-11)
+
+- At the user's request, fast-forwarded main from 72bec11 to 995ed27, bringing
+  the baseline matrix, HTTP observability and audited protocol/profiling work
+  into the mainline without conflicts or new runtime changes. Pushed through
+  the paired origin configuration and independently verified both hosts' main
+  refs matched 995ed2791d5cf9e1e2c7d5a60bf5e02c33f35085.
+- Revalidated the integrated tree in Ubuntu WSL: all 15 Python tests, formatting,
+  locked workspace/all-targets check, strict all-features/all-targets Clippy,
+  all 54 Rust tests and workspace release build passed. Logs are outside Git
+  at /home/user/.cache/rustbalancer-merge-validation-20261211/.
+- Closed existing issue pairs 1 and 2 in both trackers, with equivalent English
+  GitHub and Persian GitLab merge notes. Read all four back and verified closed
+  state and matching descriptions. Removed only the related backlog label;
+  preserved priority and other labels, comments and reciprocal mirror markers.
+- No force pushes, branch deletions, new performance workloads or Rust/Cargo
+  edits in the integration step. Existing generated graph remains applicable.
+  The pre-existing untracked docs/issue-mirroring.md was preserved.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
