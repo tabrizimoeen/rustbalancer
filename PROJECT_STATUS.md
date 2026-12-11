@@ -534,13 +534,15 @@ Local command logs are under `target/verification/` (ignored by Git).
 - No Rust source/Cargo changes in this phase, so Graphify regeneration was not
   required. The published thirty-minute artifacts and the pre-existing untracked
   docs/issue-mirroring.md remain unchanged.
-- Tracker publication is pending: GitHub/GitLab connector tools disappeared from
-  this session before the final update. Neither issue is claimed updated for
-  this phase. Equivalent English/Persian progress drafts and existing issue-1
-  URLs/marker are saved outside Git at the qualified suite's
-  pending-issue-update.json. Retry those existing issues when tools return,
-  preserving unrelated edits and verifying both writes. Code is local on
-  codex/protocol-baseline-profile and has not been pushed in this phase.
+- Publication follow-up: pushed codex/protocol-baseline-profile to both hosts
+  at the user's request. Independently read both remote branch refs and verified
+  both matched implementation commit e381d643fb334a85015aaca81d9e1f0c795f1f46.
+  After tracker tools returned, updated existing GitHub issue 1 in English and
+  GitLab issue 1 in Persian. Read both back and verified equivalent progress,
+  six completed work items and open states awaiting review/merge. Preserved
+  unrelated metadata and mirror links; no duplicate issue or main merge.
+  The earlier external pending-issue-update.json is historical; its update has
+  now been applied to the existing pair.
 
 ## Known limitations
 
