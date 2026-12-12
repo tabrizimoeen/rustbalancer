@@ -688,6 +688,27 @@ Local command logs are under `target/verification/` (ignored by Git).
   open states awaiting publication/review; GitLab trims the final newline.
   Preserved titles, priority, labels, comments and reciprocal mirror markers.
 
+## TCP selection publication and integration (2026-12-12)
+
+- At the user's request, published codex/tcp-selection through origin's paired
+  push URLs. Independently verified GitHub and GitLab branch refs matched
+  38e4299ec83d10c8bd32c31da31cbb402e16357f.
+- Fast-forwarded main from 04127b8 to 38e4299 without conflicts, pushed through
+  the same paired configuration and independently verified both hosts' main
+  refs matched the implementation commit. No force pushes or branch deletions.
+- Revalidated the integrated tree in Ubuntu WSL: formatting, locked workspace
+  check with all targets, strict all-feature/all-target Clippy, all 57 Rust
+  tests, all 15 Python tests and workspace release build passed. Actual logs:
+  /home/user/.cache/rustbalancer-selection-merge-validation-20261212/.
+- Updated and closed existing GitHub issue 3 in English and its linked GitLab
+  issue 3 in Persian. Read both back and verified equivalent integration notes,
+  all four completed work items and closed states. Removed only backlog labels;
+  preserved priority, other labels, comments and reciprocal mirror markers.
+- This integration adds no runtime changes or new performance measurements.
+  The generated graph remains applicable. The existing thirty-minute artifacts
+  and pre-existing untracked docs/issue-mirroring.md were preserved. This
+  documentation follow-up records the verified integration above.
+
 ## Known limitations
 
 - The HTTP listener accepts HTTP/1.1 and HTTP/2 over optional downstream TLS. Upstreams still use cleartext HTTP/1.1 or h2c. WebSocket upgrades use HTTP/1.1. gRPC is passed through over HTTP/2, with direct HTTP errors on proxy failures. HTTP/2 extended CONNECT remains future work.
